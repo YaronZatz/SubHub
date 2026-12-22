@@ -178,6 +178,50 @@ check('the pipeline reads post text from the private record',
 check('...and from the public record of listings created before the migration',
   (await postTextFor(admin, 'NOPRIV', { original_text: 'legacy text' })) === 'legacy text');
 
+console.log('-- Migration of existing listings (lib/privateFields.ts) --');
+const { migrateAll, migrateListing } = await import('../../lib/privateFields.ts');
+// Start from a clean listings collection so the counts below are exact.
+for (const d of (await admin.collection('listings').get()).docs) await d.ref.delete();
+for (const d of (await admin.collection('listing_private').get()).docs) await d.ref.delete();
+await admin.doc('listings/M1').set({ source_url: 'u1', original_text: 'Call 050-111-1111', phone_numbers: ['+972501111111'], author_id: 'Dana', ai_summary: 's', createdAt: 1700000000000 });
+await admin.doc('listings/M2').set({ sourceUrl: 'u2', originalText: 'Legacy text, Yossi 052-222-2222', authorName: 'Yossi', postID: 'p2' });
+await admin.doc('listings/M3').set({ ownerId: 'owner1', originalText: 'My own description', authorName: 'Owner Name', original_text: 'pipeline copy' });
+await admin.doc('listings/M4').set({ source_url: 'u4', ai_summary: 'already clean' });
+const before = JSON.stringify((await admin.collection('listings').get()).docs.map(d => d.data()));
+const dryStats = await migrateAll(admin, { execute: false, pageSize: 2 });
+check('dry run counts what would move and changes nothing',
+  dryStats.listings === 4 && dryStats.would_move === 3 && dryStats.clean === 1
+  && JSON.stringify((await admin.collection('listings').get()).docs.map(d => d.data())) === before
+  && (await admin.collection('listing_private').get()).empty, JSON.stringify(dryStats));
+const runStats = await migrateAll(admin, { execute: true, pageSize: 2 });
+check('migration moves the private fields of 3 listings', runStats.moved === 3 && runStats.clean === 1, JSON.stringify(runStats));
+const m1 = (await admin.doc('listings/M1').get()).data();
+const p1 = (await admin.doc('listing_private/M1').get()).data();
+check('collected post: text, phones and author now private, public fields gone',
+  !('original_text' in m1) && !('phone_numbers' in m1) && !('author_id' in m1) && m1.ai_summary === 's'
+  && p1.original_text === 'Call 050-111-1111' && p1.phone_numbers[0] === '+972501111111' && p1.author_id === 'Dana' && p1.createdAt === 1700000000000);
+const m2 = (await admin.doc('listings/M2').get()).data();
+check('older collected post: legacy text and poster name now private',
+  !('originalText' in m2) && !('authorName' in m2) && m2.postID === 'p2'
+  && (await admin.doc('listing_private/M2').get()).data().authorName === 'Yossi');
+const m3 = (await admin.doc('listings/M3').get()).data();
+check("posted listing: the owner's own description and display name stay public, the pipeline copy moves",
+  m3.originalText === 'My own description' && m3.authorName === 'Owner Name' && !('original_text' in m3));
+const visitorView = (await getDoc(doc(anon, 'listings', 'M1'))).data();
+check('a visitor reading the migrated listing gets no private field',
+  !['original_text', 'phone_numbers', 'author_id', 'originalText', 'authorName'].some(f => f in visitorView), JSON.stringify(Object.keys(visitorView)));
+const again = await migrateAll(admin, { execute: true });
+check('running it twice changes nothing', again.moved === 0 && again.clean === 4, JSON.stringify(again));
+// A listing that changes between read and delete keeps its public fields until the next run.
+await admin.doc('listings/M5').set({ source_url: 'u5', original_text: 'text five', phone_numbers: [] });
+const stale = await admin.doc('listings/M5').get();
+await admin.doc('listings/M5').update({ pipeline_stage: 'extracted' });
+const raced = await migrateListing(admin, stale, true);
+check('a listing changed during migration is not modified, and is reported',
+  raced.outcome === 'skipped_changed' && (await admin.doc('listings/M5').get()).data().original_text === 'text five');
+const retried = await migrateListing(admin, await admin.doc('listings/M5').get(), true);
+check('...and moves on the next run', retried.outcome === 'moved' && !('original_text' in (await admin.doc('listings/M5').get()).data()));
+
 const failed = results.filter(ok => !ok).length;
 console.log(`\n${results.length - failed}/${results.length} passed`);
 process.exit(failed ? 1 : 0);
