@@ -5,7 +5,7 @@ import { ru } from './copy/ru/home';
 // fallback; Hebrew is provided because most listings are in Israel.
 
 const en = {
-  badge: 'Updated through the day',
+  badge: 'Updated daily',
   headlineLead: 'Every sublet in the Facebook groups.',
   headlineAccent: 'One clean map.',
   headlineMobileLead: 'Every sublet,',
@@ -253,7 +253,7 @@ const en = {
 export type HomeCopy = typeof en;
 
 const he: HomeCopy = {
-  badge: 'מתעדכן לאורך היום',
+  badge: 'מתעדכן מדי יום',
   headlineLead: 'כל הסאבלטים מקבוצות הפייסבוק.',
   headlineAccent: 'מפה אחת נקייה.',
   headlineMobileLead: 'כל הסאבלטים,',

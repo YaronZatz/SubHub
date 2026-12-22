@@ -4,7 +4,7 @@ import type { HomeCopy } from '../../homeCopy';
 const plural = (n: number, one: string, many: string) => (n < 2 ? one : many);
 
 export const fr: HomeCopy = {
-  badge: 'Mis à jour tout au long de la journée',
+  badge: 'Mis à jour chaque jour',
   headlineLead: 'Toutes les sous-locations des groupes Facebook.',
   headlineAccent: 'Sur une seule carte.',
   headlineMobileLead: 'Toutes les sous-locations,',

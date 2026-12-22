@@ -13,7 +13,7 @@ const listings = (n: number) => plural(n, 'объявление', 'объявл�
 const photos = (n: number) => plural(n, 'фотография', 'фотографии', 'фотографий');
 
 export const ru: HomeCopy = {
-  badge: 'Обновляется в течение дня',
+  badge: 'Обновляется ежедневно',
   headlineLead: 'Все объявления о субаренде из групп в Facebook.',
   headlineAccent: 'На одной понятной карте.',
   headlineMobileLead: 'Вся субаренда',
