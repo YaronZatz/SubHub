@@ -17,10 +17,11 @@
 // alert requests, then the sign-in account, and records the request in
 // data_deletion_requests (source "email", no email address stored).
 //
-// --post / --listing with --execute deletes the listing, the stored raw posts
-// (including reposts merged into it), source links, Gemini and geocoding call
-// records and the photos. If the post is still on Facebook, a later scrape can
-// collect it again: check again after the next scrape.
+// --post / --listing with --execute first adds the post's IDs and links (hashed)
+// to the removed_posts blocklist, then deletes the listing and its private record,
+// the stored raw posts (including reposts merged into it), source links, Gemini
+// and geocoding call records and the photos. The filter stage rejects a blocked
+// post if a later scrape finds it again.
 //
 // --audit lists earlier deletion requests whose user still has data, and user
 // IDs that still own data but no longer have a sign-in account. Before the
@@ -125,7 +126,7 @@ async function removePost() {
     requestedAt: FieldValue.serverTimestamp(),
     completedAt: FieldValue.serverTimestamp(),
   });
-  console.log('Deleted. If the post is still on Facebook, check again after the next scrape.');
+  console.log(`Deleted, and ${found.block_keys.length} blocklist keys added so later scrapes skip this post.`);
 }
 
 async function deleteOne() {

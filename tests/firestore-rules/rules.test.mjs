@@ -132,8 +132,9 @@ const { findPostRecords, deletePostRecords } = await import('../../lib/postRemov
 const URL_A = 'https://www.facebook.com/groups/1/posts/111';
 const URL_B = 'https://www.facebook.com/groups/1/posts/222';
 for (const [id, url] of [['LA', URL_A], ['LB', URL_B]]) {
-  await admin.doc(`listings/${id}`).set({ source_url: url, original_text: 'text', phone_numbers: ['+972500000000'] });
-  await admin.doc(`raw_posts/raw_${id}`).set({ source_url: url, created_listing_id: id });
+  await admin.doc(`listings/${id}`).set({ source_url: url, canonical_post_id: `raw_${id}` });
+  await admin.doc(`listing_private/${id}`).set({ original_text: 'text', phone_numbers: ['+972500000000'], author_id: '' });
+  await admin.doc(`raw_posts/raw_${id}`).set({ apify_id: `raw_${id}`, source_url: url, created_listing_id: id });
   await admin.doc(`listing_sources/src_${id}`).set({ listing_id: id, raw_post_id: `raw_${id}` });
   await admin.doc(`gemini_calls/gem_${id}`).set({ listing_id: id, input: 'text' });
   await admin.doc(`geocoding_calls/geo_${id}`).set({ listing_id: id, query: 'street' });
@@ -150,16 +151,38 @@ const found = await findPostRecords(admin, { sourceUrl: URL_A }, postBucket);
 check('finds every record of the post, including reposts merged into it',
   found.listings.join() === 'LA' && found.raw_posts.sort().join() === 'raw_LA,raw_LA_dup'
   && found.listing_sources.join() === 'src_LA' && found.gemini_calls.join() === 'gem_LA'
-  && found.geocoding_calls.join() === 'geo_LA' && found.listing_photos === 4 && postDeleted.length === 0,
+  && found.geocoding_calls.join() === 'geo_LA' && found.listing_private.join() === 'LA'
+  && found.listing_photos === 4 && found.block_keys.length === 4 && postDeleted.length === 0,
   JSON.stringify(found));
 check('lookup by listing ID finds the same records',
   JSON.stringify(await findPostRecords(admin, { listingId: 'LA' }, postBucket)) === JSON.stringify(found));
 await deletePostRecords(admin, found, postBucket);
-const gone = await Promise.all(['listings/LA', 'raw_posts/raw_LA', 'raw_posts/raw_LA_dup', 'listing_sources/src_LA', 'gemini_calls/gem_LA', 'geocoding_calls/geo_LA'].map(p => admin.doc(p).get()));
+const gone = await Promise.all(['listings/LA', 'listing_private/LA', 'raw_posts/raw_LA', 'raw_posts/raw_LA_dup', 'listing_sources/src_LA', 'gemini_calls/gem_LA', 'geocoding_calls/geo_LA'].map(p => admin.doc(p).get()));
 check('removes the post, its stored copies, processing records and photos',
   gone.every(d => !d.exists) && postDeleted.join() === 'listings/LA/', JSON.stringify(postDeleted));
-const kept = await Promise.all(['listings/LB', 'raw_posts/raw_LB', 'gemini_calls/gem_LB'].map(p => admin.doc(p).get()));
+const kept = await Promise.all(['listings/LB', 'listing_private/LB', 'raw_posts/raw_LB', 'gemini_calls/gem_LB'].map(p => admin.doc(p).get()));
 check('other posts are untouched', kept.every(d => d.exists));
+
+console.log('-- Removed posts stay removed (blocklist, checked by the filter stage) --');
+const { isBlockedPost } = await import('../../webhook/src/blocklist.ts');
+const appKeys = await import('../../lib/blocklist.ts');
+const fnKeys = await import('../../webhook/src/blocklist.ts');
+const sample = { postId: '987654321', url: 'https://m.facebook.com/groups/1/posts/111/?ref=share#x' };
+check('app and pipeline compute the same blocklist keys',
+  JSON.stringify(appKeys.blockKeys(sample)) === JSON.stringify(fnKeys.blockKeys(sample)));
+const blockDocs = await admin.collection('removed_posts').get();
+check('the blocklist holds only hashes and a time, no link, text or name',
+  blockDocs.size === 4 && blockDocs.docs.every(d => /^[0-9a-f]{64}$/.test(d.id) && JSON.stringify(Object.keys(d.data())) === '["addedAt"]'));
+check('a re-scrape of the removed post is blocked (same Apify ID)',
+  await isBlockedPost(admin, 'raw_LA', { apify_id: 'raw_LA', source_url: 'https://example.com/other' }));
+check('a re-scrape of the removed post is blocked (same link, written differently)',
+  await isBlockedPost(admin, 'new_id', { apify_id: 'new_id', source_url: 'https://m.facebook.com/groups/1/posts/111/?ref=feed' }));
+check('the merged repost is blocked too',
+  await isBlockedPost(admin, 'x', { apify_id: 'x', source_url: 'https://www.facebook.com/groups/2/posts/333' }));
+check('other posts are not blocked',
+  !(await isBlockedPost(admin, 'raw_LB', { apify_id: 'raw_LB', source_url: URL_B })));
+await denied('visitors cannot read the blocklist', getDocs(collection(anon, 'removed_posts')));
+await denied('signed-in users cannot read the blocklist', getDocs(collection(alice, 'removed_posts')));
 
 console.log('-- Private post data is server only --');
 await admin.doc('listings/PUB1').set({ source_url: 'https://www.facebook.com/groups/9/posts/1', ai_summary: 'Two rooms', status: 'active' });
