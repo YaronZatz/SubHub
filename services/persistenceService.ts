@@ -81,12 +81,17 @@ export const persistenceService = {
 
   /**
    * Real-time listener — calls callback whenever listings change in Firestore.
+   * Pass onError to tell "load failed" apart from "loaded, zero results": it is
+   * called instead of callback([]) when Firestore is missing or the listener
+   * fails (the listener stops then; subscribe again to retry). Without onError
+   * the old behaviour stays: callback([]).
    * Returns an unsubscribe function.
    */
-  onListingsChanged(callback: (listings: Sublet[]) => void): () => void {
+  onListingsChanged(callback: (listings: Sublet[]) => void, onError?: (error: unknown) => void): () => void {
     if (!db) {
-      console.warn('⚠️ Firestore db undefined — returning empty list');
-      callback([]);
+      console.warn('⚠️ Firestore db undefined — no listings');
+      if (onError) onError(new Error('Firestore is not configured'));
+      else callback([]);
       return () => {};
     }
     return onSnapshot(
@@ -103,7 +108,8 @@ export const persistenceService = {
       },
       (error) => {
         console.error('❌ Firestore listener error:', error);
-        callback([]);
+        if (onError) onError(error);
+        else callback([]);
       }
     );
   },

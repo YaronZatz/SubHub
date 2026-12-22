@@ -25,7 +25,7 @@ interface AlertsSheetProps {
 }
 
 /**
- * Instant alerts offer. Blocks nothing: browsing and contact stay free.
+ * Listing alerts offer. Blocks nothing: browsing and contact stay free.
  * Flag off (default): signed-in visitors join the early list with this search.
  * Flag on: the alerts pass step, ending on a checkout stub.
  */
@@ -36,7 +36,15 @@ export default function AlertsSheet({ criteria, chips, onClose, language, curren
   // The sheet closes for sign-in and opens again after, so keep the original opener for focus return.
   const [opener] = useState(() => (typeof document === 'undefined' ? null : document.activeElement as HTMLElement | null));
 
-  useEffect(() => { track('alert_sheet_open', { surface }); }, [surface]);
+  // Funnel: alert_sheet_open -> alert_sign_in_start (signed-out only) -> alert_signup
+  // (after_sign_in tells the two paths apart) or alert_signup_error.
+  // Once per opening, also under Strict Mode's double effects in development.
+  const openTracked = useRef(false);
+  useEffect(() => {
+    if (openTracked.current) return;
+    openTracked.current = true;
+    track('alert_sheet_open', { surface, signed_in: !!user });
+  }, [surface]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const join = useCallback(async (userId: string, afterSignIn: boolean) => {
     setStage('saving');
@@ -46,6 +54,7 @@ export default function AlertsSheet({ criteria, chips, onClose, language, curren
       setStage('done');
     } catch (err) {
       console.error('[AlertsSheet] Could not save alert request:', err);
+      track('alert_signup_error', { surface, after_sign_in: afterSignIn });
       setStage('error');
     }
   }, [criteria, language, surface, chips.length]);
@@ -71,7 +80,11 @@ export default function AlertsSheet({ criteria, chips, onClose, language, curren
 
   const onPrimary = () => {
     if (FLAGS.passes) { setStage('passes'); return; }
-    if (!user) { setStage('auth'); return; }
+    if (!user) {
+      track('alert_sign_in_start', { surface });
+      setStage('auth');
+      return;
+    }
     void join(user.id, false);
   };
 

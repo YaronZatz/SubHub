@@ -1,6 +1,6 @@
 # SubHub redesign plan
 
-Status: Phase 1 (audit) approved 2026-12-21. Phase 2 (live view direction) agreed. Phase 3 on branch redesign/live-view: map view, listing card and listing detail approved 2026-12-22; filters approved 2026-12-22; alerts (early list, signed in, `alert_requests` collection) and pass sheet (flag `NEXT_PUBLIC_FLAG_PASSES`, off) built 2026-12-22, awaiting review. firestore.rules updated, not deployed.
+Status: Phase 1 (audit) approved 2026-12-21. Phase 2 (live view direction) agreed. Phase 3 on branch redesign/live-view: map view, listing card and listing detail approved 2026-12-22; filters approved 2026-12-22; alerts (early list, signed in, `alert_requests` collection) and pass sheet (flag `NEXT_PUBLIC_FLAG_PASSES`, off) built 2026-12-22; alerts copy promises "as soon as it appears on SubHub" (ingestion is about daily), passes never auto-renew; load-failure state with retry on both maps. firestore.rules tested in the emulator (24/24), not deployed. Awaiting review.
 
 Visual reference: [SubHub live view direction board](https://claude.ai/artifact/1YE9NZTBZYYzDqSyk8DUg4) (private to the owner; all listings, counts and prices on it are samples or placeholders).
 

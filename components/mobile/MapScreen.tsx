@@ -7,6 +7,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import ListingCard from '@/components/listing/ListingCard';
 import FeedStatus from '@/components/listing/FeedStatus';
+import FeedError from '@/components/listing/FeedError';
 import SearchAutocomplete from '@/components/SearchAutocomplete';
 import AuthModal from '@/components/shared/AuthModal';
 import MobileTabBar from '@/components/shared/MobileTabBar';
@@ -142,6 +143,8 @@ export default function MapScreen() {
   // ── Data state ──────────────────────────────────────────────────────────────
   const [sublets,        setSublets]        = useState<Sublet[]>([]);
   const [isLoading,      setIsLoading]      = useState(true);
+  const [loadError,      setLoadError]      = useState(false);
+  const [loadAttempt,    setLoadAttempt]    = useState(0);
   const [filters,        setFilters]        = useState<Filters>(() => _pendingMobileMapState?.filters ?? INITIAL_FILTERS);
   const [searchQuery,    setSearchQuery]    = useState(() => _pendingMobileMapState?.searchQuery ?? '');
   const [selectedId,     setSelectedId]     = useState<string | undefined>(() => _pendingMobileMapState?.selectedId);
@@ -323,12 +326,17 @@ export default function MapScreen() {
 
   // ── Data loading: live, so new posts appear without a refresh ───────────────
   useEffect(() => {
-    const unsubscribe = persistenceService.onListingsChanged(data => {
-      setSublets(data);
-      setIsLoading(false);
-    });
-    trackVisit();
+    const unsubscribe = persistenceService.onListingsChanged(
+      data => { setSublets(data); setLoadError(false); setIsLoading(false); },
+      () => { setSublets([]); setLoadError(true); setIsLoading(false); },
+    );
     return unsubscribe;
+  }, [loadAttempt]);
+  useEffect(() => { trackVisit(); }, []);
+  const retryLoad = useCallback(() => {
+    setIsLoading(true);
+    setLoadError(false);
+    setLoadAttempt(n => n + 1);
   }, []);
 
   const now = useNow();
@@ -639,9 +647,10 @@ export default function MapScreen() {
                   <p className="text-[15px] font-semibold text-ink">
                     {isLoading || !scope.ready
                       ? <span className="inline-block w-24 h-4 bg-brand-50 rounded animate-pulse" />
+                      : loadError ? null
                       : <>{copy.resultsCount(filteredSublets.length)} <span className="font-normal text-ink-soft">· {copy.newestFirst}</span></>}
                   </p>
-                  {!isLoading && <FeedStatus sublets={sublets} language={language} now={now} />}
+                  {!isLoading && !loadError && <FeedStatus sublets={sublets} language={language} now={now} />}
                 </div>
                 <button
                   type="button"
@@ -664,7 +673,9 @@ export default function MapScreen() {
               <div
                 ref={cardListRef}
                 className="flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
-                {isLoading || !scope.ready
+                {loadError && !isLoading
+                  ? <FeedError language={language} onRetry={retryLoad} className="pb-4 [&>svg]:hidden [&>p:first-of-type]:mt-0" />
+                  : isLoading || !scope.ready
                   ? (
                       <div className="flex flex-col gap-3" aria-hidden="true">
                         {Array.from({ length: 3 }).map((_, i) => (

@@ -1,19 +1,22 @@
 'use client';
 
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { CircleCheck } from 'lucide-react';
 import { homeCopy } from '@/lib/homeCopy';
 import { convertAmount } from '@/lib/currencyService';
 import { track } from '@/lib/analytics';
 
-// Alerts passes: time-limited access to instant alerts. Only shown when
+// Alerts passes: time-limited access to listing alerts. Only shown when
 // FLAGS.passes is on (lib/flags.ts). Nothing here is gated and nothing is
 // charged: "Continue to payment" ends on a stub until payments are connected.
-//
-// PLACEHOLDER durations and prices (ILS). Set the real ones before turning the flag on.
+// Passes never auto-renew: a pass simply ends, with no further charge.
+
+/** True while the prices below are placeholders. Set real prices and flip this before turning the flag on. */
+export const PASS_PRICES_ARE_PLACEHOLDERS = true;
+
 export const PASSES = [
-  { id: 'week', days: 7, priceIls: 29 },
-  { id: 'month', days: 30, priceIls: 79 },
+  { id: 'week', days: 7, priceIls: 29 /* PLACEHOLDER price */ },
+  { id: 'month', days: 30, priceIls: 79 /* PLACEHOLDER price */ },
 ] as const;
 
 type PassId = (typeof PASSES)[number]['id'];
@@ -31,7 +34,12 @@ export default function PassSheet({ language, currency, surface, onBack }: PassS
   const groupId = useId();
   const [selected, setSelected] = useState<PassId>('month');
   const [stubbed, setStubbed] = useState(false);
-  useEffect(() => { track('pass_sheet_open', { surface }); }, [surface]);
+  const openTracked = useRef(false);
+  useEffect(() => {
+    if (openTracked.current) return;
+    openTracked.current = true;
+    track('pass_sheet_open', { surface });
+  }, [surface]);
 
   const fmt = (ils: number, digits = 0) => new Intl.NumberFormat(language === 'he' ? 'he-IL' : 'en-US', {
     style: 'currency', currency, maximumFractionDigits: digits, minimumFractionDigits: digits,
@@ -84,6 +92,10 @@ export default function PassSheet({ language, currency, surface, onBack }: PassS
           );
         })}
       </fieldset>
+      <ul className="flex flex-col gap-1.5 text-sm text-ink-soft">
+        <li>{copy.passEndsNote}</li>
+        <li>{copy.alertsFreeNote}</li>
+      </ul>
       <div className="flex items-center justify-between gap-3">
         <button type="button" onClick={onBack} className="-ms-2 min-h-11 px-2 text-sm font-semibold text-ink underline underline-offset-2">
           {copy.passBack}
@@ -96,7 +108,6 @@ export default function PassSheet({ language, currency, surface, onBack }: PassS
           {copy.passContinue}
         </button>
       </div>
-      <p className="text-sm text-ink-soft">{copy.alertsFreeNote}</p>
     </div>
   );
 }

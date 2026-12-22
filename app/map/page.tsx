@@ -10,6 +10,7 @@ import PlatformWrapper from '@/components/shared/PlatformWrapper';
 import MapScreen from '@/components/mobile/MapScreen';
 import ListingCard from '@/components/listing/ListingCard';
 import FeedStatus from '@/components/listing/FeedStatus';
+import FeedError from '@/components/listing/FeedError';
 import SearchAutocomplete from '@/components/SearchAutocomplete';
 import AuthModal from '@/components/shared/AuthModal';
 import Toast from '@/components/shared/Toast';
@@ -101,6 +102,8 @@ function WebMapPage() {
   const [sublets, setSublets] = useState<Sublet[]>([]);
   const [sortBy, setSortBy] = useState<'newest' | 'priceAsc' | 'priceDesc'>('newest');
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [filters, setFilters] = useState<Filters>(() => _pendingWebMapState?.filters ?? INITIAL_FILTERS);
   const [searchQuery, setSearchQuery] = useState(() => _pendingWebMapState?.searchQuery ?? '');
   const [selectedSubletId, setSelectedSubletId] = useState<string | undefined>(() => _pendingWebMapState?.selectedSubletId);
@@ -123,12 +126,17 @@ function WebMapPage() {
 
   // Live listings: the feed updates the moment a new post is ingested.
   useEffect(() => {
-    const unsubscribe = persistenceService.onListingsChanged(data => {
-      setSublets(data);
-      setIsLoading(false);
-    });
-    trackVisit();
+    const unsubscribe = persistenceService.onListingsChanged(
+      data => { setSublets(data); setLoadError(false); setIsLoading(false); },
+      () => { setSublets([]); setLoadError(true); setIsLoading(false); },
+    );
     return unsubscribe;
+  }, [loadAttempt]);
+  useEffect(() => { trackVisit(); }, []);
+  const retryLoad = useCallback(() => {
+    setIsLoading(true);
+    setLoadError(false);
+    setLoadAttempt(n => n + 1);
   }, []);
 
   const now = useNow();
@@ -285,6 +293,8 @@ function WebMapPage() {
           <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-white px-4 py-2">
             {isLoading || !scope.ready ? (
               <div className="h-5 w-32 animate-pulse rounded bg-brand-50" />
+            ) : loadError ? (
+              <span />
             ) : (
               <div className="flex min-w-0 flex-col">
                 <h1 className="text-lg font-semibold text-ink">
@@ -308,7 +318,9 @@ function WebMapPage() {
           </div>
 
           <div className="grid grid-cols-1 gap-4 p-4 lg:grid-cols-2" aria-label={sortBy === 'newest' ? copy.feedGroupsLabel : undefined}>
-            {isLoading || !scope.ready ? (
+            {loadError && !isLoading ? (
+              <FeedError language={language} onRetry={retryLoad} className="col-span-full py-12" />
+            ) : isLoading || !scope.ready ? (
               Array.from({ length: 6 }).map((_, i) => <SkeletonCard key={i} />)
             ) : sortedSublets.length === 0 ? (
               <div className="col-span-full py-16 text-center">

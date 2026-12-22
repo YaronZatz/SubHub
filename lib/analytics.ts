@@ -13,7 +13,9 @@ export type AnalyticsEvent =
   | 'contact_click'
   | 'source_post_click'
   | 'alert_sheet_open'
+  | 'alert_sign_in_start'
   | 'alert_signup'
+  | 'alert_signup_error'
   | 'return_visit'
   | 'report_taken'
   | 'pass_sheet_open'
@@ -47,6 +49,8 @@ function getLogger() {
 }
 
 export function track(event: AnalyticsEvent, params?: Params): void {
+  // Development only: see each event in the console, so funnels can be checked without an analytics ID.
+  if (process.env.NODE_ENV === 'development') console.debug('[analytics]', event, params ?? {});
   if (!APP_ID || !MEASUREMENT_ID) return;
   void getLogger().then(log => log?.(event, params));
 }
