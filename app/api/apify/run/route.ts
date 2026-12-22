@@ -17,6 +17,10 @@ const VIEW_OPTIONS: ViewOption[] = [
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
+    // Logged-off scraping of public groups only: never forward Facebook login cookies to Apify.
+    if (body.cookies || body.cookiesJson) {
+      return NextResponse.json({ error: 'Facebook cookies are not accepted. SubHub scrapes public groups logged off only.' }, { status: 400 });
+    }
 
     // Parse group URLs - accept string or array
     const urlsInput = body.groupUrls ?? body.startUrls ?? body.urls ?? body.url;
@@ -42,8 +46,6 @@ export async function POST(req: NextRequest) {
         ? body.viewOption
         : 'CHRONOLOGICAL',
       onlyPostsNewerThan: body.onlyPostsNewerThan,
-      cookies: body.cookies,
-      cookiesJson: body.cookiesJson,
     };
 
     const webhookUrl = body.webhookUrl ?? process.env.APIFY_WEBHOOK_URL;
@@ -63,7 +65,6 @@ export async function POST(req: NextRequest) {
       startUrls: input.startUrls.map((u) => u.url),
       resultsLimit: input.resultsLimit,
       viewOption: input.viewOption,
-      hasCookies: !!(input.cookies || input.cookiesJson?.length),
     });
 
     return NextResponse.json({
