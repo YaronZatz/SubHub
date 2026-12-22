@@ -4,6 +4,7 @@ import React from 'react';
 import type { Sublet } from '../../types';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { accountCopy } from '../../lib/accountCopy';
+import { intlLocale } from '@/lib/languages';
 
 interface SuccessTranslations {
   successTitle: string;
@@ -28,7 +29,7 @@ export default function ListingSuccessScreen({
   t,
 }: ListingSuccessScreenProps) {
   const { language } = useLanguage();
-  const locale = language === 'he' ? 'he' : 'en';
+  const locale = intlLocale(language);
   const title = listing.location || listing.city || accountCopy(language).post.yourListing;
   const currencySymbol: Record<string, string> = { ILS: '₪', USD: '$', EUR: '€', GBP: '£' };
   const sym = currencySymbol[listing.currency] ?? listing.currency;

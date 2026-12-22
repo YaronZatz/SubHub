@@ -1,3 +1,6 @@
+import { fr } from './copy/fr/home';
+import { ru } from './copy/ru/home';
+
 // Copy for the redesigned home page and listing cards. English is the
 // fallback; Hebrew is provided because most listings are in Israel.
 
@@ -196,6 +199,14 @@ const en = {
   hideNoPrice: 'Hide listings without a price',
   clearAllFilters: 'Clear all',
   showResultsN: (n: number) => (n === 0 ? 'No matches yet' : n === 1 ? 'Show 1 sublet' : `Show ${n} sublets`),
+  // Analytics consent banner (lib/consent.ts)
+  consentLabel: 'Cookie choice',
+  consentText: 'May we use Google Analytics cookies to learn which features help people find a place? Nothing is collected unless you accept.',
+  consentAccept: 'Accept',
+  consentDecline: 'Decline',
+  consentPrivacyLink: 'Privacy policy',
+  consentCurrent: (accepted: boolean): string => (accepted ? 'Current choice: accepted.' : 'Current choice: declined.'),
+  cookieSettings: 'Cookie settings',
   loadErrorTitle: "We couldn't load the listings",
   loadErrorBody: 'Check your connection and try again.',
   loadErrorRetry: 'Try again',
@@ -239,7 +250,7 @@ const en = {
   passBack: 'Back',
 };
 
-type HomeCopy = typeof en;
+export type HomeCopy = typeof en;
 
 const he: HomeCopy = {
   badge: 'מתעדכן לאורך היום',
@@ -431,6 +442,14 @@ const he: HomeCopy = {
   hideNoPrice: 'הסתרת מודעות בלי מחיר',
   clearAllFilters: 'ניקוי הכל',
   showResultsN: (n: number) => (n === 0 ? 'אין התאמות כרגע' : n === 1 ? 'הצגת סאבלט אחד' : `הצגת ${n} סאבלטים`),
+  // Analytics consent banner (lib/consent.ts)
+  consentLabel: 'בחירת עוגיות',
+  consentText: 'האם נוכל להשתמש בעוגיות של Google Analytics כדי ללמוד אילו תכונות עוזרות למצוא דירה? שום מידע לא נאסף אם לא תאשרו.',
+  consentAccept: 'אישור',
+  consentDecline: 'דחייה',
+  consentPrivacyLink: 'מדיניות הפרטיות',
+  consentCurrent: (accepted: boolean) => (accepted ? 'הבחירה הנוכחית: אישרתם.' : 'הבחירה הנוכחית: דחיתם.'),
+  cookieSettings: 'הגדרות עוגיות',
   loadErrorTitle: 'לא הצלחנו לטעון את המודעות',
   loadErrorBody: 'בדקו את החיבור ונסו שוב.',
   loadErrorRetry: 'ניסיון נוסף',
@@ -475,5 +494,5 @@ const he: HomeCopy = {
 };
 
 export function homeCopy(language: string): HomeCopy {
-  return language === 'he' ? he : en;
+  return ({ en, he, fr, ru } as Record<string, HomeCopy>)[language] ?? en;
 }

@@ -5,6 +5,7 @@ import { CircleCheck } from 'lucide-react';
 import { homeCopy } from '@/lib/homeCopy';
 import { convertAmount } from '@/lib/currencyService';
 import { track } from '@/lib/analytics';
+import { intlLocale } from '@/lib/languages';
 
 // Alerts passes: time-limited access to listing alerts. Only shown when
 // FLAGS.passes is on (lib/flags.ts). Nothing here is gated and nothing is
@@ -41,7 +42,7 @@ export default function PassSheet({ language, currency, surface, onBack }: PassS
     track('pass_sheet_open', { surface });
   }, [surface]);
 
-  const fmt = (ils: number, digits = 0) => new Intl.NumberFormat(language === 'he' ? 'he-IL' : 'en-US', {
+  const fmt = (ils: number, digits = 0) => new Intl.NumberFormat(intlLocale(language), {
     style: 'currency', currency, maximumFractionDigits: digits, minimumFractionDigits: digits,
   }).format(convertAmount(ils, 'ILS', currency));
 

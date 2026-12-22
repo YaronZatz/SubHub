@@ -5,6 +5,7 @@ import { getArea } from '@/lib/areas/cities';
 import { translations } from '@/translations';
 import { homeCopy } from '@/lib/homeCopy';
 import { PRICE_MAX_ILS, isPriceRangeActive, priceToDisplay } from '@/lib/listingFilters';
+import { intlLocale } from '@/lib/languages';
 
 /** The search the visitor is looking at, as stored on the alerts early list. */
 export function alertCriteriaFrom(filters: Filters, city: CityConfig | null, searchQuery: string): AlertCriteria {
@@ -38,12 +39,12 @@ export function alertCriteriaChips(c: AlertCriteria, city: CityConfig | null, la
   }
   if (c.type) chips.push((t.subletTypes as Record<string, string>)[c.type] ?? c.type);
 
-  const date = (iso: string) => new Intl.DateTimeFormat(he ? 'he-IL' : 'en-US', { month: 'short', day: 'numeric' })
+  const date = (iso: string) => new Intl.DateTimeFormat(intlLocale(language), { month: 'short', day: 'numeric' })
     .format(new Date(`${iso}T12:00:00`));
   if (c.startDate && c.endDate) chips.push(copy.critDates(date(c.startDate), date(c.endDate)));
   else if (c.startDate) chips.push(copy.critDateFrom(date(c.startDate)));
 
-  const money = (ils: number) => new Intl.NumberFormat(he ? 'he-IL' : 'en-US', { style: 'currency', currency, maximumFractionDigits: 0 })
+  const money = (ils: number) => new Intl.NumberFormat(intlLocale(language), { style: 'currency', currency, maximumFractionDigits: 0 })
     .format(priceToDisplay(ils, currency));
   if (c.minPrice != null && c.maxPrice != null) chips.push(copy.priceBetween(money(c.minPrice), money(c.maxPrice)));
   else if (c.maxPrice != null) chips.push(copy.priceUpTo(money(c.maxPrice)));

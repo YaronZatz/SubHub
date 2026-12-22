@@ -36,6 +36,7 @@ import { track } from '@/lib/analytics';
 import { useMountedNow } from '@/hooks/useNow';
 import AmenityIcon from '@/components/shared/AmenityIcon';
 import { Bath, BedDouble, Calendar, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Heart, House, MapPin, Ruler, Share2, SearchX, TriangleAlert, X } from 'lucide-react';
+import { intlLocale } from '@/lib/languages';
 
 export type ListingDetailServerResult = 'found' | 'missing' | 'error';
 
@@ -367,7 +368,7 @@ export default function ListingDetailClient({
   const summaryText = translatedSummary ?? (inLanguage(sublet?.ai_summary, lang) ? sublet?.ai_summary : null);
   const summaryDir = contentTextDir(summaryText ?? null);
   const isUiRTL = lang === 'he';
-  const priceLocale = isUiRTL ? 'he-IL' : 'en-US';
+  const priceLocale = intlLocale(lang);
 
   const copy = homeCopy(lang);
   const timeline = sublet ? timelineWindow(sublet.startDate, sublet.endDate, lang) : null;
@@ -424,7 +425,7 @@ export default function ListingDetailClient({
     <div
       className="min-h-screen bg-white font-sans text-ink"
       dir={isUiRTL ? 'rtl' : 'ltr'}
-      lang={isUiRTL ? 'he' : 'en'}
+      lang={lang}
     >
       {/* The contact bar replaces the tab bar on this page, so they never stack. */}
       <WebNavbar showMobileTabBar={false} />

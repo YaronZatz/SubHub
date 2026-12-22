@@ -1,5 +1,6 @@
 import type { Sublet } from '@/types';
 import { homeCopy } from '@/lib/homeCopy';
+import { intlLocale } from '@/lib/languages';
 
 // One source of truth for "how fresh is this listing". The badge, the
 // "posted within" filter, the newest-first sort, the feed's time groups and the
@@ -34,8 +35,8 @@ export function postTime(s: Sublet, now = Date.now()): PostTime {
 }
 
 function copyLocale(lang: string): string {
-  // homeCopy only has English and Hebrew; format dates in the same language as the words around them.
-  return lang === 'he' ? 'he' : 'en';
+  // Format dates in the same language as the words around them.
+  return intlLocale(lang);
 }
 
 /** "12 minutes ago", "yesterday", "just now", in the copy's language. */

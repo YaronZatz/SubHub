@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { openConsentSettings } from '@/lib/consent';
 import Logo from '@/components/shared/Logo';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { LEGAL_LAST_UPDATED, formatMonthYear, legalCopy, mailtoHref } from '@/lib/legalCopy';
@@ -47,6 +48,18 @@ export default function PrivacyContent() {
                   <p className="text-sm text-muted leading-relaxed">{item.text}</p>
                 </div>
               ))}
+              {/* The cookies section: change the analytics choice right here (mobile has no footer). */}
+              {section.title.startsWith('7.') && (
+                <div className="px-6 py-4">
+                  <button
+                    type="button"
+                    onClick={openConsentSettings}
+                    className="min-h-11 rounded-xl border border-brand-900 bg-white px-4 text-sm font-semibold text-brand-900 hover:bg-brand-900 hover:text-white"
+                  >
+                    {t.cookieSettingsButton}
+                  </button>
+                </div>
+              )}
             </div>
           </section>
         ))}

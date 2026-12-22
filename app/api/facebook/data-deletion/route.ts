@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { adminDb, adminAuth } from '@/lib/firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
+import { deleteAccountData } from '@/lib/accountDeletion';
 
 /** Verify and decode a Facebook signed_request */
 function parseSignedRequest(
@@ -48,17 +49,9 @@ async function deleteUserData(facebookUserId: string, confirmationCode: string) 
     }
 
     if (firebaseUid) {
-      // Delete user's listings from Firestore
-      const snap = await adminDb
-        .collection('sublets')
-        .where('ownerId', '==', firebaseUid)
-        .get();
-
-      if (!snap.empty) {
-        const batch = adminDb.batch();
-        snap.docs.forEach(doc => batch.delete(doc.ref));
-        await batch.commit();
-      }
+      // Everything tied to the account: posted listings, saved listings and
+      // alerts early-list requests (the privacy policy promises all three).
+      await deleteAccountData(adminDb, firebaseUid);
 
       // Delete the Firebase Auth account
       await adminAuth.deleteUser(firebaseUid);

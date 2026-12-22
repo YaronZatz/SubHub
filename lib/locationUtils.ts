@@ -27,7 +27,9 @@ export function localizedCity(sublet: Sublet, lang: string): string | undefined 
  * Falls back to the city alone, then to the raw location if it is in the UI language,
  * then to `fallback` — never to text in the other language.
  */
-export function listingTitle(sublet: Sublet, lang: string, fallback = lang === 'he' ? 'מודעה' : 'Listing'): string {
+const LISTING_WORD: Record<string, string> = { en: 'Listing', he: 'מודעה', fr: 'Annonce', ru: 'Объявление' };
+
+export function listingTitle(sublet: Sublet, lang: string, fallback = LISTING_WORD[lang] ?? LISTING_WORD.en): string {
   const nb = localizedNeighborhood(sublet, lang);
   const city = localizedCity(sublet, lang);
   const parts = [nb, city].filter((p, i, arr): p is string => !!p && arr.indexOf(p) === i);

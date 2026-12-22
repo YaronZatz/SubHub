@@ -7,13 +7,14 @@ import { homeCopy } from '@/lib/homeCopy';
 import { postTime } from '@/lib/freshness';
 import { inLanguage } from '@/lib/placeNames';
 import { track } from '@/lib/analytics';
+import { intlLocale } from '@/lib/languages';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 function locale(lang: string) {
-  return lang === 'he' ? 'he' : 'en';
+  return intlLocale(lang);
 }
 
 function dateTime(ts: number, lang: string) {

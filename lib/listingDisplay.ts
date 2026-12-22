@@ -3,6 +3,7 @@ import { convertAmount } from '@/lib/currencyService';
 import { formatDateRange } from '@/lib/dateWindow';
 import { homeCopy } from '@/lib/homeCopy';
 import { listingTitle } from '@/lib/locationUtils';
+import { intlLocale } from '@/lib/languages';
 
 // Display guards for values Gemini parsed out of free-text posts. They change
 // only what we show, never the stored data: an implausible value is replaced by
@@ -33,7 +34,7 @@ export function displayDateRange(s: Sublet, lang: string): string | null {
   const copy = homeCopy(lang);
   if (s.startDate && s.startDate === s.endDate && ISO_DATE.test(s.startDate)) {
     const d = new Date(`${s.startDate}T00:00:00`);
-    const fmt = new Intl.DateTimeFormat(lang === 'he' ? 'he' : 'en', { day: 'numeric', month: 'short' });
+    const fmt = new Intl.DateTimeFormat(intlLocale(lang), { day: 'numeric', month: 'short' });
     return copy.fromDate(fmt.format(d));
   }
   return formatDateRange(s.startDate, s.endDate, lang) ?? (s.immediateAvailability ? copy.availableNow : null);
@@ -46,5 +47,5 @@ export function displayTitle(s: Sublet, lang: string, fallback?: string): string
   const raw = listingTitle(s, lang, fallback);
   const parts = raw.split(',').map(p => p.replace(EDGE_PUNCT, '')).filter(Boolean);
   const joined = parts.length > 0 ? parts.join(', ') : (fallback ?? homeCopy(lang).listingFallback);
-  return joined.charAt(0).toLocaleUpperCase(lang === 'he' ? 'he' : 'en') + joined.slice(1);
+  return joined.charAt(0).toLocaleUpperCase(intlLocale(lang)) + joined.slice(1);
 }

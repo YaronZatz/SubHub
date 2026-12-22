@@ -33,13 +33,16 @@ env:
     value: "https://web--gen-lang-client-0322888127.us-east4.hosted.app"
     availability: [BUILD, RUNTIME]
 
-  # Analytics (lib/analytics.ts). Inlined into the client bundle at build time, so BUILD is required.
-  # G-XXXX is a placeholder: replace it with the real GA4 measurement ID from the Firebase console.
-  # Events stay off until NEXT_PUBLIC_FIREBASE_APP_ID is set here too (Firebase web app id, 1:...:web:...).
-  # Local development never sends events: .env.local has neither value and lib/analytics.ts
-  # only sends from production builds.
+  # Analytics (lib/analytics.ts), web app "web" in project gen-lang-client-0322888127.
+  # Inlined into the client bundle at build time, so BUILD is required. Events are sent
+  # only from production builds and only after the visitor accepts the consent banner.
+  # Local development never sends: .env.local has neither value.
   - variable: NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID
-    value: G-XXXX
+    value: G-NC2571758F
+    availability: [BUILD, RUNTIME]
+
+  - variable: NEXT_PUBLIC_FIREBASE_APP_ID
+    value: 1:696327085310:web:769a281de7d56d15b419af
     availability: [BUILD, RUNTIME]
 
   - variable: NEXT_PUBLIC_GOOGLE_MAPS_API_KEY

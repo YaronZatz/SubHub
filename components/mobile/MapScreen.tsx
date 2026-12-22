@@ -31,6 +31,7 @@ import AlertsOffer from '@/components/alerts/AlertsOffer';
 import { alertCriteriaFrom, alertCriteriaChips } from '@/lib/alertCriteria';
 import { alertsService } from '@/services/alertsService';
 import { Bell } from 'lucide-react';
+import { isVisibleLanguage } from '@/lib/languages';
 import { useNow } from '@/hooks/useNow';
 import { trackVisit } from '@/lib/analytics';
 import Logo from '@/components/shared/Logo';
@@ -466,7 +467,7 @@ export default function MapScreen() {
               { value: Language.UK, label: 'UK', display: <><img src="https://flagcdn.com/w20/ua.png" alt="" className="w-4 h-3 rounded-sm object-cover" /> UK</> },
               { value: Language.IT, label: 'IT', display: <><img src="https://flagcdn.com/w20/it.png" alt="" className="w-4 h-3 rounded-sm object-cover" /> IT</> },
               { value: Language.ZH, label: 'ZH', display: <><img src="https://flagcdn.com/w20/cn.png" alt="" className="w-4 h-3 rounded-sm object-cover" /> ZH</> },
-            ]}
+            ].filter(o => isVisibleLanguage(o.value))}
             onChange={handleLanguageChange}
           />
 

@@ -1,3 +1,6 @@
+import { fr } from './copy/fr/account';
+import { ru } from './copy/ru/account';
+
 // Copy for sign-in, account pages (saved, profile, messages), listing actions
 // and the small post-flow strings that aren't in translations.ts.
 // Never mix languages: Hebrew strings use Hebrew words only (company names in
@@ -227,7 +230,7 @@ const he: AccountCopy = {
 };
 
 export function accountCopy(language: string): AccountCopy {
-  return language === 'he' ? he : en;
+  return ({ en, he, fr, ru } as Record<string, AccountCopy>)[language] ?? en;
 }
 
 /** Localized message for an auth error code; unknown or missing codes get a generic message. */

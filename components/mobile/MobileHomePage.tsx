@@ -15,6 +15,7 @@ import { cityFor } from '@/lib/placeNames';
 import { formatDateRange } from '@/lib/dateWindow';
 import { persistenceService } from '@/services/persistenceService';
 import { Sublet, Filters } from '@/types';
+import { intlLocale } from '@/lib/languages';
 
 const FEATURED_CITIES = ['Tel Aviv', 'Berlin', 'London'];
 /** Cities that have a /city/[slug] page. */
@@ -107,7 +108,7 @@ export function MobileHomePage({
 
   const activeCities = loading ? FEATURED_CITIES : FEATURED_CITIES.filter(city => (listingsByCity[city]?.length ?? 0) > 0);
   const datesLabel = (startDate && endDate && formatDateRange(startDate, endDate, language)) || copy.anyDates;
-  const budgetLabel = Number(budget) > 0 ? `≤ ${Number(budget).toLocaleString(language === 'he' ? 'he' : 'en')}` : copy.anyBudget;
+  const budgetLabel = Number(budget) > 0 ? `≤ ${Number(budget).toLocaleString(intlLocale(language))}` : copy.anyBudget;
   const toggleBtn = (active: boolean) =>
     `h-10 flex-1 rounded-[10px] border text-[13px] font-medium transition-colors ${
       active ? 'border-brand-600 bg-brand-100 text-brand-700' : 'border-line bg-white text-ink'

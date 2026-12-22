@@ -1,3 +1,6 @@
+import { fr } from './copy/fr/howItWorks';
+import { ru } from './copy/ru/howItWorks';
+
 // Copy for /how-it-works. Keep every claim true to what the product does today:
 // no in-app messaging, no alerts, listings aren't verified, scraping runs daily
 // (pilot). When scraping moves to hourly, update `sourceBody` and the FAQ answer.
@@ -55,7 +58,7 @@ const en = {
   closingBody: 'Every sublet that’s available now, in one place.',
 };
 
-type HowItWorksCopy = typeof en;
+export type HowItWorksCopy = typeof en;
 
 const he: HowItWorksCopy = {
   title: 'מוצאים סאבלט בארבעה צעדים.',
@@ -107,5 +110,5 @@ const he: HowItWorksCopy = {
 };
 
 export function howItWorksCopy(language: string): HowItWorksCopy {
-  return language === 'he' ? he : en;
+  return ({ en, he, fr, ru } as Record<string, HowItWorksCopy>)[language] ?? en;
 }

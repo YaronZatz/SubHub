@@ -10,6 +10,7 @@ import {
   AMENITY_FILTER_KEYS, PRICE_MAX_ILS, isPriceRangeActive, priceFromDisplay, priceScale, priceToDisplay,
   type AmenityKey,
 } from '@/lib/listingFilters';
+import { intlLocale } from '@/lib/languages';
 
 interface FiltersPanelProps {
   filters: Filters;
@@ -59,7 +60,7 @@ function PriceRange({ filters, onChange, language, currency }: Pick<FiltersPanel
   const { max, step } = priceScale(currency);
   const lo = priceToDisplay(filters.minPrice, currency);
   const hi = priceToDisplay(filters.maxPrice, currency);
-  const fmt = (v: number) => new Intl.NumberFormat(language === 'he' ? 'he-IL' : 'en-US', {
+  const fmt = (v: number) => new Intl.NumberFormat(intlLocale(language), {
     style: 'currency', currency, maximumFractionDigits: 0,
   }).format(v);
 

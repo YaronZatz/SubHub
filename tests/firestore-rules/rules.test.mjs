@@ -1,4 +1,5 @@
-// Firestore rules for alert_requests, plus a full save through services/alertsService.ts.
+// Firestore rules for alert_requests, a full save through services/alertsService.ts,
+// and account deletion through lib/accountDeletion.ts.
 // Run with `npm run test:rules` (Firestore emulator, demo project, never touches real data).
 // Needs the Firebase CLI and Java 11+ on PATH.
 import { initializeApp } from 'firebase/app';
@@ -84,6 +85,26 @@ check('stored fields match the search', first?.fields.area?.stringValue === 'flo
 check('no email stored on any doc', docs.every(d => !('email' in d.fields)));
 const own = await getDoc(doc(carolDb, 'alert_requests', first?.name.split('/').pop() ?? 'missing'));
 check('carol can read her saved search', own.exists());
+
+console.log('-- Account deletion through lib/accountDeletion.ts (admin SDK) --');
+const { initializeApp: initAdmin } = await import('firebase-admin/app');
+const { getFirestore: adminFirestore } = await import('firebase-admin/firestore');
+const { deleteAccountData } = await import('../../lib/accountDeletion.ts');
+const admin = adminFirestore(initAdmin({ projectId: PROJECT }, 'admin'));
+for (const uid of ['dave', 'erin']) {
+  await admin.doc(`listings/${uid}_post`).set({ ownerId: uid, title: 'x' });
+  await admin.doc(`saved_listings/${uid}_l1`).set({ userId: uid, listingId: 'l1' });
+  await admin.doc(`alert_requests/${uid}_a1`).set({ userId: uid, city: 'tel-aviv' });
+  await admin.doc(`alert_requests/${uid}_a2`).set({ userId: uid, city: 'haifa' });
+}
+const counts = await deleteAccountData(admin, 'dave');
+check('deletes the user\'s listings, saved listings and alert requests',
+  counts.listings === 1 && counts.saved_listings === 1 && counts.alert_requests === 2, JSON.stringify(counts));
+const left = async (col, field, uid) => (await admin.collection(col).where(field, '==', uid).get()).size;
+check('nothing of the deleted user remains',
+  (await left('listings', 'ownerId', 'dave')) + (await left('saved_listings', 'userId', 'dave')) + (await left('alert_requests', 'userId', 'dave')) === 0);
+check('other users keep their data',
+  (await left('listings', 'ownerId', 'erin')) === 1 && (await left('saved_listings', 'userId', 'erin')) === 1 && (await left('alert_requests', 'userId', 'erin')) === 2);
 
 const failed = results.filter(ok => !ok).length;
 console.log(`\n${results.length - failed}/${results.length} passed`);

@@ -7,6 +7,7 @@ import { CurrencyProvider } from "../contexts/CurrencyContext";
 import { LanguageProvider } from "../contexts/LanguageContext";
 import { SavedProvider } from "../contexts/SavedContext";
 import PlatformWrapper from "../components/shared/PlatformWrapper";
+import ConsentBanner from "../components/shared/ConsentBanner";
 import { PlatformHintProvider } from "../contexts/PlatformContext";
 import { headers } from "next/headers";
 
@@ -90,6 +91,7 @@ export default async function RootLayout({
                   </div>
                 }
               />
+              <ConsentBanner />
             </SavedProvider>
             </LanguageProvider>
           </CurrencyProvider>

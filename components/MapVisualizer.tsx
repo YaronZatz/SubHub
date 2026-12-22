@@ -17,6 +17,7 @@ import { freshness } from '../lib/freshness';
 import { displayBedrooms, displayTitle, priceDisplay } from '../lib/listingDisplay';
 import FreshnessPill from './listing/FreshnessPill';
 import { track } from '../lib/analytics';
+import { intlLocale } from '@/lib/languages';
 
 interface MapVisualizerProps {
   sublets: Sublet[];
@@ -136,7 +137,7 @@ function clusterHtml(count: number, range: string, label: string) {
 }
 
 function compactNumber(n: number, lang: string) {
-  return new Intl.NumberFormat(lang === 'he' ? 'he' : 'en', { notation: 'compact', maximumFractionDigits: 0 }).format(n);
+  return new Intl.NumberFormat(intlLocale(lang), { notation: 'compact', maximumFractionDigits: 0 }).format(n);
 }
 
 const MapVisualizer: React.FC<MapVisualizerProps> = ({
@@ -301,7 +302,7 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
       const convertedPrice = hasPrice ? Math.round(convertAmount(sublet.price, listingCurrency, currency)) : null;
       // Full number (no "k") so the pin reads the same in every UI language.
       const priceText = convertedPrice !== null
-        ? `${symbol}${convertedPrice.toLocaleString(language === Language.HE ? 'he' : 'en')}`
+        ? `${symbol}${convertedPrice.toLocaleString(intlLocale(language))}`
         : copy.pinNoPrice;
       const fresh = freshness(sublet, language, now);
       const label = [priceText, displayTitle(sublet, language, t.unknownLocation), fresh.label].join(', ');
