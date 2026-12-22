@@ -13,7 +13,10 @@ import { convertAmount } from '../lib/currencyService';
 import { NavigationIcon } from './Icons';
 import { isDirectImageUrl, enhanceImageUrl } from '../utils/imageUtils';
 import { MAP_STYLES } from '../lib/mapStyles';
-import { listingTitle } from '../lib/locationUtils';
+import { freshness } from '../lib/freshness';
+import { displayBedrooms, displayTitle, priceDisplay } from '../lib/listingDisplay';
+import FreshnessPill from './listing/FreshnessPill';
+import { track } from '../lib/analytics';
 
 interface MapVisualizerProps {
   sublets: Sublet[];
@@ -26,13 +29,20 @@ interface MapVisualizerProps {
   mapInstanceRef?: React.MutableRefObject<google.maps.Map | null>;
 }
 
-/** Builds the inline HTML for a price pill marker. */
-function markerHtml(priceText: string, taken: boolean, selected: boolean) {
+function escapeHtml(text: string) {
+  return text.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+}
+
+/** Builds the inline HTML for a price pill marker: a real button, so keyboards and screen readers can use the map. */
+function markerHtml(priceText: string, label: string, taken: boolean, selected: boolean, isNew: boolean) {
   const cls =
-    taken ? 'bg-line text-muted line-through'
-    : selected ? 'selected bg-accent-500 text-accent-ink px-3 py-1.5 text-[14px] shadow-[0_6px_16px_rgba(0,0,0,0.22)]'
-    : 'bg-white text-ink hover:bg-brand-600 hover:text-white shadow-[0_1px_4px_rgba(0,0,0,0.18)]';
-  return `<div dir="ltr" class="price-marker flex items-center justify-center rounded-full px-2.5 py-1 text-[13px] font-bold tabular-nums whitespace-nowrap transition-colors ${cls}">${priceText}</div>`;
+    taken ? 'bg-line text-ink-soft line-through border border-line-strong'
+    : selected ? 'selected bg-accent-500 text-accent-ink px-3 py-1.5 text-[14px] shadow-[0_6px_16px_rgba(13,42,69,0.24)]'
+    : 'bg-white text-ink border border-[#C9D1D8] hover:border-brand-600 shadow-[0_1px_4px_rgba(13,42,69,0.16)]';
+  const dot = isNew && !selected && !taken
+    ? '<span aria-hidden="true" class="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-500"></span>'
+    : '';
+  return `<button type="button" dir="ltr" aria-label="${escapeHtml(label)}" aria-pressed="${selected}" class="price-marker relative after:absolute after:-inset-x-1 after:-inset-y-1.5 after:content-[''] flex min-h-8 items-center justify-center gap-1.5 rounded-full px-2.5 py-1 text-[13px] font-bold tabular-nums whitespace-nowrap transition-colors ${cls}">${dot}${escapeHtml(priceText)}</button>`;
 }
 
 /** Listings in the most common city, so one far-away geocode can't zoom the map out to the world. */
@@ -57,6 +67,7 @@ function createPriceOverlay(
 ) {
   type PriceOverlay = google.maps.OverlayView & {
     _pos: google.maps.LatLng;
+    _price: number | null;
     _html: string;
     _div: HTMLDivElement | null;
     _visible: boolean;
@@ -66,6 +77,7 @@ function createPriceOverlay(
 
   const overlay = new google.maps.OverlayView() as PriceOverlay;
   overlay._pos = position;
+  overlay._price = null;
   overlay._html = html;
   overlay._div = null;
   overlay._visible = true;
@@ -110,13 +122,19 @@ function createPriceOverlay(
 
 type PriceOverlay = ReturnType<typeof createPriceOverlay>;
 
-/** Pins closer than this many pixels are grouped into one count bubble. */
-const CLUSTER_RADIUS_PX = 64;
+/** Pins are grouped only when their pills would actually overlap (about one pill wide, one pill tall). */
+const OVERLAP_X_PX = 72;
+const OVERLAP_Y_PX = 30;
 /** From this zoom level on, every pin is shown individually. */
 const CLUSTER_MAX_ZOOM = 16;
 
-function clusterHtml(count: number) {
-  return `<div class="price-marker flex h-9 min-w-9 items-center justify-center rounded-full bg-brand-600 px-2 text-[13px] font-bold text-white shadow-[0_0_0_5px_rgba(31,107,179,0.22)]">${count}</div>`;
+function clusterHtml(count: number, range: string, label: string) {
+  const text = range ? `${count} · ${range}` : String(count);
+  return `<button type="button" dir="ltr" aria-label="${escapeHtml(label)}" class="price-marker relative after:absolute after:-inset-x-1 after:-inset-y-1.5 after:content-[''] flex min-h-8 items-center justify-center rounded-full border border-brand-200 bg-brand-50 px-3 text-[13px] font-semibold tabular-nums text-brand-800 shadow-[0_1px_4px_rgba(13,42,69,0.16)]">${escapeHtml(text)}</button>`;
+}
+
+function compactNumber(n: number, lang: string) {
+  return new Intl.NumberFormat(lang === 'he' ? 'he' : 'en', { notation: 'compact', maximumFractionDigits: 0 }).format(n);
 }
 
 const MapVisualizer: React.FC<MapVisualizerProps> = ({
@@ -146,6 +164,8 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
   const t = translations[language];
   const copy = homeCopy(language);
   const { currency } = useCurrency();
+  const currencyRef = useRef(currency);
+  currencyRef.current = currency;
 
   // Group overlapping pins into count bubbles; clicking a bubble zooms into its pins.
   const reclusterRef = useRef<() => void>(() => {});
@@ -175,7 +195,7 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
       const group = [p.m];
       points.forEach((q, j) => {
         if (used.has(j)) return;
-        if (Math.hypot(p.x - q.x, p.y - q.y) < CLUSTER_RADIUS_PX) { used.add(j); group.push(q.m); }
+        if (Math.abs(p.x - q.x) < OVERLAP_X_PX && Math.abs(p.y - q.y) < OVERLAP_Y_PX) { used.add(j); group.push(q.m); }
       });
       groups.push(group);
     });
@@ -186,7 +206,16 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
       const bounds = new google.maps.LatLngBounds();
       group.forEach(m => bounds.extend(m._pos));
       const center = bounds.getCenter();
-      clustersRef.current.push(createPriceOverlay(center, clusterHtml(group.length), map, () => {
+      const prices = group.map(m => m._price).filter((p): p is number => p !== null);
+      const symbol = getCurrencySymbol(currencyRef.current);
+      const lo = prices.length ? Math.min(...prices) : 0;
+      const hi = prices.length ? Math.max(...prices) : 0;
+      // "3 · ₪6K+": the cheapest in the group, short enough that bubbles don't overlap each other.
+      const range = !prices.length ? ''
+        : compactNumber(lo, language) === compactNumber(hi, language) ? `${symbol}${compactNumber(lo, language)}`
+        : `${symbol}${compactNumber(lo, language)}+`;
+      const html = clusterHtml(group.length, range, copy.clusterLabel(group.length));
+      clustersRef.current.push(createPriceOverlay(center, html, map, () => {
         // Always make progress: a big group's bounds can already match the view.
         map.panTo(center);
         map.setZoom(Math.min((map.getZoom() ?? 12) + 2, 18));
@@ -259,16 +288,22 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
       }
     });
 
+    const now = Date.now();
     sublets.forEach(sublet => {
       if (!sublet.lat && !sublet.lng) return;
 
       const isSelected = selectedSubletId === sublet.id;
       const symbol = getCurrencySymbol(currency);
       const listingCurrency = sublet.currency || 'ILS';
-      const convertedPrice = convertAmount(sublet.price, listingCurrency, currency);
+      const hasPrice = priceDisplay(sublet) === 'ok';
+      const convertedPrice = hasPrice ? Math.round(convertAmount(sublet.price, listingCurrency, currency)) : null;
       // Full number (no "k") so the pin reads the same in every UI language.
-      const priceText = `${symbol}${Math.round(convertedPrice).toLocaleString(language === Language.HE ? 'he' : 'en')}`;
-      const html = markerHtml(priceText, sublet.status === ListingStatus.TAKEN, isSelected);
+      const priceText = convertedPrice !== null
+        ? `${symbol}${convertedPrice.toLocaleString(language === Language.HE ? 'he' : 'en')}`
+        : copy.pinNoPrice;
+      const fresh = freshness(sublet, language, now);
+      const label = [priceText, displayTitle(sublet, language, t.unknownLocation), fresh.label].join(', ');
+      const html = markerHtml(priceText, label, sublet.status === ListingStatus.TAKEN, isSelected, fresh.tier === 'new');
 
       if (markersRef.current[sublet.id]) {
         markersRef.current[sublet.id].setHtml(html);
@@ -276,6 +311,7 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
         const position = new google.maps.LatLng(sublet.lat, sublet.lng);
         markersRef.current[sublet.id] = createPriceOverlay(position, html, mapRef.current!, () => onMarkerClick(sublet));
       }
+      markersRef.current[sublet.id]._price = convertedPrice;
     });
 
     // Initial fit-to-bounds — skip when flyToCity is set (user navigated to a
@@ -366,17 +402,17 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
 
   const selectedSublet = selectedSubletId ? sublets.find(s => s.id === selectedSubletId) : null;
   const popupTitle = selectedSublet
-    ? listingTitle(selectedSublet, language, t.unknownLocation)
+    ? displayTitle(selectedSublet, language, t.unknownLocation)
     : '';
-  const popupBeds = selectedSublet
-    ? (selectedSublet as any).parsedRooms?.bedrooms ?? (selectedSublet as any).rooms?.bedrooms ?? null
-    : null;
+  const popupBeds = selectedSublet ? displayBedrooms(selectedSublet) : null;
+  const popupFresh = selectedSublet ? freshness(selectedSublet, language) : null;
+  const popupPrice = selectedSublet ? priceDisplay(selectedSublet) : 'none';
   const popupImage = selectedSublet?.images
     ?.filter(isDirectImageUrl)
     .map(enhanceImageUrl)?.[0] ?? null;
 
   return (
-    <div className="relative w-full h-full overflow-hidden bg-[#F5F6F7]">
+    <div className="relative w-full h-full overflow-hidden bg-brand-50">
       <div ref={mapContainerRef} className="w-full h-full z-0" />
 
       <div className="absolute bottom-20 right-3 md:bottom-24 z-10">
@@ -402,16 +438,21 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
 
             {/* Close */}
             <button
+              type="button"
               onClick={onDeselect}
-              className="absolute end-2 top-2 z-30 flex h-8 w-8 items-center justify-center rounded-full bg-white text-muted transition-colors hover:text-ink"
+              className="absolute end-1 top-1 z-30 flex h-11 w-11 items-center justify-center rounded-full text-ink-soft transition-colors hover:text-ink"
               aria-label={copy.close}
             >
-              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
 
-            <Link href={`/listing/${selectedSublet.id}`} className="flex">
+            <Link
+              href={`/listing/${selectedSublet.id}`}
+              className="flex"
+              onClick={() => track('listing_open', { surface: 'map_popup', tier: popupFresh?.tier })}
+            >
 
               {/* Photo */}
               <div className="h-28 w-28 shrink-0 overflow-hidden bg-brand-50">
@@ -424,7 +465,7 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
                     onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
                   />
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center text-slate-300">
+                  <div className="w-full h-full flex items-center justify-center text-brand-700" aria-hidden="true">
                     <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
                     </svg>
@@ -433,21 +474,29 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
               </div>
 
               {/* Info */}
-              <div className="min-w-0 flex-1 p-3 pe-9">
-                <p className="text-base font-bold leading-tight tabular-nums text-ink">
-                  {formatPrice(selectedSublet.price, currency as import('../types').CurrencyCode, language, selectedSublet.currency)}
-                  <span className="ms-1 text-xs font-normal text-muted">{copy.perMonth}</span>
-                </p>
-                <p className="mt-1 truncate font-display text-[15px] font-bold text-ink">{popupTitle}</p>
+              <div className="flex min-w-0 flex-1 flex-col gap-1 p-3 pe-11">
+                {popupFresh && <FreshnessPill freshness={popupFresh} />}
+                {popupPrice === 'ok' ? (
+                  <p className="text-base font-bold leading-tight tabular-nums text-ink">
+                    {formatPrice(selectedSublet.price, currency as import('../types').CurrencyCode, language, selectedSublet.currency)}
+                    <span className="ms-1 text-xs font-medium text-muted">{copy.perMonth}</span>
+                  </p>
+                ) : (
+                  <p className="text-sm font-semibold text-ink-soft">{popupPrice === 'none' ? copy.priceOnRequest : copy.priceUnclear}</p>
+                )}
+                <p className="truncate text-[15px] font-semibold text-ink">{popupTitle}</p>
+                {selectedSublet.sourceUrl && !selectedSublet.ownerId && (
+                  <p className="truncate text-xs text-muted">{copy.viaFacebookGroup}</p>
+                )}
                 {popupBeds !== null && (
-                  <p className="mt-0.5 flex items-center gap-1 text-xs text-muted">
+                  <p className="flex items-center gap-1 text-xs text-ink-soft">
                     <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M3 12h18M3 12V8a2 2 0 012-2h14a2 2 0 012 2v4M3 12v5a1 1 0 001 1h16a1 1 0 001-1v-5" />
                     </svg>
                     {popupBeds} {popupBeds !== 1 ? t.bedrooms : t.bedroom}
                   </p>
                 )}
-                <span className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-brand-700">
+                <span className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-brand-700">
                   {copy.viewListing}
                   <svg className="w-3 h-3 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />

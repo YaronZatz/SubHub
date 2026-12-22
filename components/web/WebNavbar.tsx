@@ -125,7 +125,7 @@ const LANG_CURRENCY: Record<string, CurrencyCode> = {
   zh: CurrencyCode.USD,
 };
 
-export default function WebNavbar() {
+export default function WebNavbar({ showMobileTabBar = true }: { showMobileTabBar?: boolean } = {}) {
   const { user, logout } = useAuth();
   const { currency, setCurrency } = useCurrency();
   const { language, setLanguage } = useLanguage();
@@ -328,7 +328,7 @@ export default function WebNavbar() {
       </nav>
 
       {/* Mobile bottom tab bar */}
-      {!isOnHome && (
+      {!isOnHome && showMobileTabBar && (
         <MobileTabBar
           variant="fixed"
           onAuthRequired={() => setIsAuthModalOpen(true)}

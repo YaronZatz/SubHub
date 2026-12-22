@@ -27,5 +27,22 @@ service cloud.firestore {
       allow delete: if request.auth != null
                     && resource.data.userId == request.auth.uid;
     }
+
+    // Instant alerts early list: one doc per user and search (services/alertsService.ts).
+    // Users write and read only their own; the server reads all with the admin SDK.
+    match /alert_requests/{docId} {
+      allow get, delete: if request.auth != null
+                         && resource.data.userId == request.auth.uid;
+
+      allow create, update: if request.auth != null
+                            && docId.matches(request.auth.uid + '_[a-z0-9]+')
+                            && request.resource.data.userId == request.auth.uid
+                            && request.resource.data.keys().hasOnly([
+                                 'userId', 'city', 'area', 'type', 'minPrice', 'maxPrice',
+                                 'startDate', 'endDate', 'minRooms', 'query', 'language', 'createdAt'])
+                            && (request.resource.data.query == null
+                                || (request.resource.data.query is string && request.resource.data.query.size() <= 200))
+                            && request.resource.data.createdAt == request.time;
+    }
   }
 }

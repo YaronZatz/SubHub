@@ -36,6 +36,10 @@ const en = {
         title: 'Join SubHub',
         subtitle: 'Save listings and contact posters.',
       },
+      alerts: {
+        title: 'Sign in to join the alerts list',
+        subtitle: "We'll save your search with your account.",
+      },
     },
     welcomeBack: 'Welcome back',
     continueWithGoogle: 'Continue with Google',
@@ -135,6 +139,10 @@ const he: AccountCopy = {
       general: {
         title: 'הצטרפו ל-SubHub',
         subtitle: 'שומרים מודעות ופונים למפרסמים.',
+      },
+      alerts: {
+        title: 'התחברו כדי להצטרף לרשימת ההתראות',
+        subtitle: 'נשמור את החיפוש בחשבון שלכם.',
       },
     },
     welcomeBack: 'ברוכים השבים',
