@@ -57,12 +57,12 @@ const en = {
       {
         title: '2. Posts We List from Facebook Groups',
         items: [
-          { label: 'Source', text: 'SubHub shows sublet offers that people post in Facebook groups for sublets. A scraping service, Apify, collects new posts from these groups for us. We do not use the Facebook API, and we do not read private messages or profiles.' },
-          { label: 'What we store', text: 'For each post: the full text, any phone numbers written in it, the photos, the link to the post, the group name and the time it was collected. From the text, Google Gemini works out the price, dates, rooms, place type and location (city, area, street and house number when given), and writes a short title and summary. If the scraping service passes on the poster\'s name, we store it with the post. We do not store Facebook profile links or Facebook user IDs.' },
-          { label: 'Who can see it', text: 'Listing pages show the title, summary, photos, price, dates, area and a link to the original post. The full listing record, including the full post text and any phone numbers in it, is stored in a database that anyone can read through SubHub\'s public interface.' },
+          { label: 'Source', text: 'SubHub shows sublet offers that people post in public Facebook groups for sublets. A scraping service, Apify, collects new posts from these groups for us without logging in to Facebook, so it can only read what anyone can see without an account. We do not use the Facebook API, and we do not read private messages or profiles.' },
+          { label: 'What we store', text: 'For each post: the full text, any phone numbers written in it, the photos, the link to the post, the group name and the time it was collected. From the text, Google Gemini works out the price, dates, rooms, place type and location (city, area, street and house number when given), and writes a short title and summary. If the scraping service passes on the poster\'s name, we store it with the post. We do not store Facebook profile links or Facebook user IDs. The full text, phone numbers and poster\'s name are kept in a separate part of our database that only our server can read.' },
+          { label: 'Who can see it', text: 'Listing pages show the title, summary, photos, price, dates, area and a link to the original post. The full post text, phone numbers and poster\'s name are not shown on SubHub and cannot be read through its public interface; only our server can read them.' },
           { label: 'Why', text: 'To bring sublet offers from many groups into one searchable map, and to spot the same offer posted more than once (we compare the text, the poster and phone numbers).' },
           { label: 'How long', text: 'We do not yet delete posts automatically. A listing stops being shown when its end date has passed, but the stored post, its photos and internal processing records that contain its text are kept with no fixed end date, until we remove them.' },
-          { label: 'Removal without an account', text: 'If a post of yours is listed on SubHub and you want it removed, email us at the address under "Contact Us" with the link to the SubHub listing or to your Facebook post. You do not need a SubHub account. We remove the listing, the stored post and its reposts, the photos and the processing records, usually within 30 days. If the post is still on Facebook, a later scan can collect it again; tell us and we will remove it again.' },
+          { label: 'Removal without an account', text: 'If a post of yours is listed on SubHub and you want it removed, email us at the address under "Contact Us" with the link to the SubHub listing or to your Facebook post. You do not need a SubHub account. We remove the listing, the stored post and its reposts, the photos and the processing records, usually within 30 days. We also keep a coded fingerprint of the post\'s link and ID (not the link itself), so later scans skip it. A new post, even with the same text, has a new link; tell us and we will remove it too.' },
         ],
       },
       {
@@ -87,7 +87,7 @@ const en = {
           { label: 'Google Maps Platform (Google)', text: 'Maps on SubHub are Google Maps: your browser loads them from Google, which receives your IP address and the map area you view. To place collected posts on the map, our server sends the location written in the post (street, area, city) to the Google Geocoding API.' },
           { label: 'OpenStreetMap Nominatim', text: 'When you post a listing, your browser sends the address you typed to the OpenStreetMap Nominatim service to find it on the map. See osmfoundation.org/wiki/Privacy_Policy.' },
           { label: 'Google Analytics (Google)', text: 'Measures how SubHub is used, only after you accept analytics cookies. Google processes this data as our service provider; see policies.google.com/privacy. You can switch it off at any time under "Cookie settings".' },
-          { label: 'Apify', text: 'Collects posts from Facebook groups for us (see section 2). We tell Apify which groups to read; we send it no data about our users.' },
+          { label: 'Apify', text: 'Collects posts from public Facebook groups for us (see section 2), without logging in to Facebook. We tell Apify which groups to read; we send it no data about our users and no Facebook login details.' },
           { label: 'Exchange rates and flag images', text: 'Your browser loads currency exchange rates from exchangerate-api.com and flag images from flagcdn.com. These services receive your IP address.' },
         ],
       },
@@ -141,7 +141,7 @@ const en = {
         title: '10. Security',
         items: [
           { label: 'Encryption', text: 'All data is transmitted over HTTPS/TLS.' },
-          { label: 'Access controls', text: 'Only our server can create or change listings. Your saved listings and saved searches can be read only by you and by our server. Listing records are public (see section 2).' },
+          { label: 'Access controls', text: 'Only our server can create or change listings. Your saved listings and saved searches can be read only by you and by our server. Listing records are public; the full post text, phone numbers and poster names of collected posts are kept apart, where only our server can read them (see section 2).' },
           { label: 'Limitations', text: 'No system is perfectly secure. In the event of a breach we will notify affected users as required by law.' },
         ],
       },
@@ -259,12 +259,12 @@ const he: LegalCopy = {
       {
         title: '2. פוסטים מקבוצות פייסבוק שאנו מציגים',
         items: [
-          { label: 'המקור', text: 'SubHub מציג הצעות סאבלט שאנשים מפרסמים בקבוצות פייסבוק של סאבלטים. שירות איסוף בשם Apify אוסף עבורנו פוסטים חדשים מהקבוצות האלה. איננו משתמשים בממשק של פייסבוק, ואיננו קוראים הודעות פרטיות או פרופילים.' },
-          { label: 'מה אנו שומרים', text: 'לכל פוסט: הטקסט המלא, מספרי טלפון שכתובים בו, התמונות, הקישור לפוסט, שם הקבוצה והזמן שבו נאסף. מתוך הטקסט, Google Gemini מחלץ את המחיר, התאריכים, החדרים, סוג הנכס והמיקום (עיר, אזור, רחוב ומספר בית אם צוינו), וכותב כותרת ותקציר קצרים. אם שירות האיסוף מעביר את שם המפרסם, אנו שומרים אותו עם הפוסט. איננו שומרים קישורים לפרופילים בפייסבוק או מזהי משתמש של פייסבוק.' },
-          { label: 'מי יכול לראות', text: 'דפי המודעות מציגים את הכותרת, התקציר, התמונות, המחיר, התאריכים, האזור וקישור לפוסט המקורי. רשומת המודעה המלאה, כולל הטקסט המלא של הפוסט ומספרי הטלפון שבו, שמורה במסד נתונים שכל אחד יכול לקרוא דרך הממשק הציבורי של SubHub.' },
+          { label: 'המקור', text: 'SubHub מציג הצעות סאבלט שאנשים מפרסמים בקבוצות פייסבוק ציבוריות של סאבלטים. שירות איסוף בשם Apify אוסף עבורנו פוסטים חדשים מהקבוצות האלה בלי להתחבר לפייסבוק, ולכן הוא יכול לקרוא רק את מה שכל אחד רואה גם בלי חשבון. איננו משתמשים בממשק של פייסבוק, ואיננו קוראים הודעות פרטיות או פרופילים.' },
+          { label: 'מה אנו שומרים', text: 'לכל פוסט: הטקסט המלא, מספרי טלפון שכתובים בו, התמונות, הקישור לפוסט, שם הקבוצה והזמן שבו נאסף. מתוך הטקסט, Google Gemini מחלץ את המחיר, התאריכים, החדרים, סוג הנכס והמיקום (עיר, אזור, רחוב ומספר בית אם צוינו), וכותב כותרת ותקציר קצרים. אם שירות האיסוף מעביר את שם המפרסם, אנו שומרים אותו עם הפוסט. איננו שומרים קישורים לפרופילים בפייסבוק או מזהי משתמש של פייסבוק. הטקסט המלא, מספרי הטלפון ושם המפרסם נשמרים בחלק נפרד של מסד הנתונים, שרק השרת שלנו יכול לקרוא.' },
+          { label: 'מי יכול לראות', text: 'דפי המודעות מציגים את הכותרת, התקציר, התמונות, המחיר, התאריכים, האזור וקישור לפוסט המקורי. הטקסט המלא של הפוסט, מספרי הטלפון ושם המפרסם אינם מוצגים ב-SubHub ואי אפשר לקרוא אותם דרך הממשק הציבורי שלו; רק השרת שלנו יכול לקרוא אותם.' },
           { label: 'למה', text: 'כדי לרכז הצעות סאבלט מקבוצות רבות במפה אחת שאפשר לחפש בה, וכדי לזהות הצעה שפורסמה יותר מפעם אחת (אנו משווים את הטקסט, את המפרסם ואת מספרי הטלפון).' },
           { label: 'לכמה זמן', text: 'עדיין איננו מוחקים פוסטים באופן אוטומטי. מודעה מפסיקה להופיע כשתאריך הסיום שלה עבר, אבל הפוסט השמור, התמונות שלו ורשומות עיבוד פנימיות שמכילות את הטקסט שלו נשמרים ללא מועד סיום קבוע, עד שנסיר אותם.' },
-          { label: 'הסרה בלי חשבון', text: 'אם פוסט שלכם מופיע ב-SubHub ואתם רוצים שיוסר, שלחו לנו מייל לכתובת שמופיעה תחת ״צרו קשר״, עם הקישור למודעה ב-SubHub או לפוסט שלכם בפייסבוק. לא צריך חשבון ב-SubHub. נסיר את המודעה, את הפוסט השמור ואת הפרסומים החוזרים שלו, את התמונות ואת רשומות העיבוד, בדרך כלל תוך 30 יום. אם הפוסט עדיין מופיע בפייסבוק, סריקה מאוחרת יותר עלולה לאסוף אותו שוב; עדכנו אותנו ונסיר אותו שוב.' },
+          { label: 'הסרה בלי חשבון', text: 'אם פוסט שלכם מופיע ב-SubHub ואתם רוצים שיוסר, שלחו לנו מייל לכתובת שמופיעה תחת ״צרו קשר״, עם הקישור למודעה ב-SubHub או לפוסט שלכם בפייסבוק. לא צריך חשבון ב-SubHub. נסיר את המודעה, את הפוסט השמור ואת הפרסומים החוזרים שלו, את התמונות ואת רשומות העיבוד, בדרך כלל תוך 30 יום. בנוסף נשמור טביעת אצבע מקודדת של הקישור והמזהה של הפוסט (לא את הקישור עצמו), כדי שסריקות מאוחרות יותר ידלגו עליו. פוסט חדש, גם עם אותו טקסט, מקבל קישור חדש; עדכנו אותנו ונסיר גם אותו.' },
         ],
       },
       {
@@ -289,7 +289,7 @@ const he: LegalCopy = {
           { label: 'Google Maps Platform (Google)', text: 'המפות ב-SubHub הן מפות של Google: הדפדפן שלכם טוען אותן מ-Google, שמקבלת את כתובת ה-IP שלכם ואת אזור המפה שאתם צופים בו. כדי למקם פוסטים שנאספו על המפה, השרת שלנו שולח את המיקום שכתוב בפוסט (רחוב, אזור, עיר) לשירות Google Geocoding.' },
           { label: 'OpenStreetMap Nominatim', text: 'כשאתם מפרסמים מודעה, הדפדפן שלכם שולח את הכתובת שהקלדתם לשירות Nominatim של OpenStreetMap, כדי למצוא אותה על המפה. ראו osmfoundation.org/wiki/Privacy_Policy.' },
           { label: 'Google Analytics (Google)', text: 'מודד את השימוש ב-SubHub, רק לאחר שאישרתם עוגיות ניתוח. Google מעבדת את המידע כספק שירות שלנו; ראו policies.google.com/privacy. אפשר לכבות זאת בכל עת דרך ״הגדרות עוגיות״.' },
-          { label: 'Apify', text: 'אוסף עבורנו פוסטים מקבוצות פייסבוק (ראו סעיף 2). אנו אומרים ל-Apify אילו קבוצות לקרוא, ולא שולחים אליו שום מידע על המשתמשים שלנו.' },
+          { label: 'Apify', text: 'אוסף עבורנו פוסטים מקבוצות פייסבוק ציבוריות (ראו סעיף 2), בלי להתחבר לפייסבוק. אנו אומרים ל-Apify אילו קבוצות לקרוא, ולא שולחים אליו שום מידע על המשתמשים שלנו ושום פרטי התחברות לפייסבוק.' },
           { label: 'שערי מטבע ותמונות דגלים', text: 'הדפדפן שלכם טוען שערי מטבע מ-exchangerate-api.com ותמונות דגלים מ-flagcdn.com. שירותים אלה מקבלים את כתובת ה-IP שלכם.' },
         ],
       },
@@ -343,7 +343,7 @@ const he: LegalCopy = {
         title: '10. אבטחה',
         items: [
           { label: 'הצפנה', text: 'כל המידע מועבר בחיבור מוצפן (HTTPS/TLS).' },
-          { label: 'בקרת גישה', text: 'רק השרת שלנו יכול ליצור או לשנות מודעות. המודעות השמורות והחיפושים השמורים שלכם גלויים רק לכם ולשרת שלנו. רשומות המודעות ציבוריות (ראו סעיף 2).' },
+          { label: 'בקרת גישה', text: 'רק השרת שלנו יכול ליצור או לשנות מודעות. המודעות השמורות והחיפושים השמורים שלכם גלויים רק לכם ולשרת שלנו. רשומות המודעות ציבוריות; הטקסט המלא, מספרי הטלפון ושמות המפרסמים של פוסטים שנאספו נשמרים בנפרד, במקום שרק השרת שלנו יכול לקרוא (ראו סעיף 2).' },
           { label: 'מגבלות', text: 'אף מערכת אינה מאובטחת באופן מושלם. במקרה של פרצת אבטחה, נודיע למשתמשים שנפגעו כנדרש על פי חוק.' },
         ],
       },
