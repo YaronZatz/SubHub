@@ -2,8 +2,9 @@
 
 // Product events (listing opens, contact and source-post clicks, alert signups,
 // return visits). Uses firebase/analytics, which ships inside the existing
-// `firebase` package. Until NEXT_PUBLIC_FIREBASE_APP_ID and
-// NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID are set, every call is a no-op.
+// `firebase` package. Events are sent only from production builds that have both
+// NEXT_PUBLIC_FIREBASE_APP_ID and NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID (set in
+// apphosting.yaml); everywhere else every call is a no-op.
 // Never pass personal data (names, emails, free text) as params.
 
 import { firebaseConfig } from '@/lib/firebase';
@@ -26,13 +27,15 @@ type Params = Record<string, string | number | boolean | undefined>;
 
 const APP_ID = process.env.NEXT_PUBLIC_FIREBASE_APP_ID;
 const MEASUREMENT_ID = process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID;
+/** Only production builds with both ids send events; `next dev` never does. */
+const ENABLED = process.env.NODE_ENV === 'production' && !!APP_ID && !!MEASUREMENT_ID;
 
 let loader: Promise<((name: string, params?: Params) => void) | null> | null = null;
 
 function getLogger() {
   if (!loader) {
     loader = (async () => {
-      if (typeof window === 'undefined' || !APP_ID || !MEASUREMENT_ID) return null;
+      if (typeof window === 'undefined' || !ENABLED) return null;
       const [{ initializeApp, getApps }, { getAnalytics, isSupported, logEvent }] = await Promise.all([
         import('firebase/app'),
         import('firebase/analytics'),
@@ -51,7 +54,7 @@ function getLogger() {
 export function track(event: AnalyticsEvent, params?: Params): void {
   // Development only: see each event in the console, so funnels can be checked without an analytics ID.
   if (process.env.NODE_ENV === 'development') console.debug('[analytics]', event, params ?? {});
-  if (!APP_ID || !MEASUREMENT_ID) return;
+  if (!ENABLED) return;
   void getLogger().then(log => log?.(event, params));
 }
 

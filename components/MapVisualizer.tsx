@@ -99,11 +99,13 @@ function createPriceOverlay(
     div.innerHTML = this._html;
     div.addEventListener('click', onClick);
     this._div = div;
-    this.getPanes()!.overlayMouseTarget.appendChild(div);
+    // Panes are missing when the map failed to load (for example a rejected API key).
+    this.getPanes()?.overlayMouseTarget.appendChild(div);
   };
 
   overlay.draw = function () {
-    const pos = this.getProjection().fromLatLngToDivPixel(this._pos)!;
+    const pos = this.getProjection()?.fromLatLngToDivPixel(this._pos);
+    if (!pos) return;
     if (this._div) {
       this._div.style.left = `${pos.x}px`;
       this._div.style.top = `${pos.y}px`;
@@ -383,10 +385,11 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
                 <div class="relative w-4 h-4 bg-brand-600 border-2 border-white rounded-full shadow-lg"></div>
               </div>`;
             this._div = div;
-            this.getPanes()!.floatPane.appendChild(div);
+            this.getPanes()?.floatPane.appendChild(div);
           };
           dot.draw = function () {
-            const pos = this.getProjection().fromLatLngToDivPixel(this._pos)!;
+            const pos = this.getProjection()?.fromLatLngToDivPixel(this._pos);
+            if (!pos) return;
             if (this._div) { this._div.style.left = `${pos.x}px`; this._div.style.top = `${pos.y}px`; }
           };
           dot.onRemove = function () { this._div?.parentNode?.removeChild(this._div); this._div = null; };

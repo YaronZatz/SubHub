@@ -55,9 +55,10 @@ export const persistenceService = {
    * Fetch a small set of active listings for a specific city — used by the homepage carousels.
    * Uses the same createdAt cutoff as buildQuery so stale listings don't crowd out fresh ones
    * (requires the status + city + createdAt composite index).
+   * Throws when the load fails, so callers can show an error instead of an empty list.
    */
   async fetchListingsByCity(city: string, count = 20): Promise<Sublet[]> {
-    if (!db) return [];
+    if (!db) throw new Error('Firestore is not configured');
     try {
       const cutoff = Date.now() - MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
       const q = query(
@@ -75,7 +76,7 @@ export const persistenceService = {
       return docs.filter(isRelevant);
     } catch (e) {
       console.error(`❌ fetchListingsByCity(${city}) failed:`, e);
-      return [];
+      throw e;
     }
   },
 
