@@ -6,6 +6,10 @@
 //
 //   npm run migrate-private-fields -- --key <service account key>            (dry run)
 //   npm run migrate-private-fields -- --key <service account key> --execute  (moves)
+//   npm run migrate-private-fields -- --key <key> --restore [--execute]       (rollback)
+//
+// --restore copies the private fields back onto the public listings (rollback;
+// the private records stay). Dry run unless --execute.
 //
 // For each listing it copies the fields to listing_private/{id}, reads the copy
 // back and compares, and only then deletes the public fields, guarded by the
@@ -18,7 +22,7 @@
 import { readFileSync } from 'node:fs';
 import { initializeApp, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
-import { migrateAll } from '../lib/privateFields.ts';
+import { migrateAll, restoreAll } from '../lib/privateFields.ts';
 
 const args = process.argv.slice(2);
 const opt = name => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : undefined; };
@@ -31,7 +35,16 @@ if (!keyPath) {
 }
 const key = JSON.parse(readFileSync(keyPath, 'utf8'));
 const db = getFirestore(initializeApp({ credential: cert(key) }));
-console.log(`Project: ${key.project_id}. ${execute ? 'EXECUTE: fields will be moved.' : 'Dry run: nothing will change.'}`);
+console.log(`Project: ${key.project_id}. ${execute ? 'EXECUTE: listings will change.' : 'Dry run: nothing will change.'}`);
+
+if (args.includes('--restore')) {
+  const r = await restoreAll(db, { execute });
+  console.log(`Private records: ${r.private_records}`);
+  console.log(`${execute ? 'Restored' : 'Would restore'} to public listings: ${r.restored}`);
+  console.log(`Already public: ${r.already_public}. Listing no longer exists: ${r.missing_listing}`);
+  if (!execute) console.log('\nAdd --execute to copy them back.');
+  process.exit(0);
+}
 
 const attention = [];
 const stats = await migrateAll(db, {

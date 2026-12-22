@@ -86,3 +86,32 @@ export async function migrateAll(
   }
   return stats;
 }
+
+/**
+ * Rollback of the migration: copies the fields kept in listing_private back onto
+ * the public listings (only fields the listing does not already have). The
+ * private records stay. Dry run unless `execute`. Running it twice changes nothing.
+ */
+export async function restoreAll(
+  db: Firestore,
+  { execute }: { execute: boolean },
+): Promise<{ private_records: number; restored: number; already_public: number; missing_listing: number }> {
+  const stats = { private_records: 0, restored: 0, already_public: 0, missing_listing: 0 };
+  const privates = await db.collection(PRIVATE_COLLECTION).get();
+  for (const priv of privates.docs) {
+    stats.private_records++;
+    const listingRef = db.collection('listings').doc(priv.id);
+    const listing = await listingRef.get();
+    if (!listing.exists) { stats.missing_listing++; continue; }
+    const data = listing.data() ?? {};
+    const back: Record<string, unknown> = {};
+    for (const [field, value] of Object.entries(priv.data())) {
+      if (field === 'migratedAt' || field === 'createdAt') continue;
+      if (data[field] === undefined) back[field] = value;
+    }
+    if (!Object.keys(back).length) { stats.already_public++; continue; }
+    if (execute) await listingRef.update(back);
+    stats.restored++;
+  }
+  return stats;
+}

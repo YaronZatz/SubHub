@@ -245,6 +245,19 @@ check('a listing changed during migration is not modified, and is reported',
 const retried = await migrateListing(admin, await admin.doc('listings/M5').get(), true);
 check('...and moves on the next run', retried.outcome === 'moved' && !('original_text' in (await admin.doc('listings/M5').get()).data()));
 
+console.log('-- Migration rollback (--restore) --');
+const { restoreAll } = await import('../../lib/privateFields.ts');
+const dryRestore = await restoreAll(admin, { execute: false });
+check('restore dry run changes nothing', dryRestore.restored === 4 && !('original_text' in (await admin.doc('listings/M1').get()).data()), JSON.stringify(dryRestore));
+const restored = await restoreAll(admin, { execute: true });
+const r1 = (await admin.doc('listings/M1').get()).data();
+const r3 = (await admin.doc('listings/M3').get()).data();
+check('restore puts the fields back on the public listings as they were',
+  restored.restored === 4 && r1.original_text === 'Call 050-111-1111' && r1.phone_numbers[0] === '+972501111111' && r1.author_id === 'Dana'
+  && (await admin.doc('listings/M2').get()).data().authorName === 'Yossi'
+  && r3.original_text === 'pipeline copy' && r3.originalText === 'My own description' && !('migratedAt' in r1), JSON.stringify(restored));
+check('restore twice changes nothing', (await restoreAll(admin, { execute: true })).restored === 0);
+
 const failed = results.filter(ok => !ok).length;
 console.log(`\n${results.length - failed}/${results.length} passed`);
 process.exit(failed ? 1 : 0);
