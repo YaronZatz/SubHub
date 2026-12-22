@@ -5,7 +5,7 @@
 import { initializeApp } from 'firebase/app';
 import {
   getFirestore, connectFirestoreEmulator, doc, setDoc, getDoc, getDocs, deleteDoc,
-  collection, serverTimestamp,
+  collection, serverTimestamp, query, where,
 } from 'firebase/firestore';
 
 const PROJECT = 'demo-subhub';
@@ -86,6 +86,13 @@ check('no email stored on any doc', docs.every(d => !('email' in d.fields)));
 const own = await getDoc(doc(carolDb, 'alert_requests', first?.name.split('/').pop() ?? 'missing'));
 check('carol can read her saved search', own.exists());
 
+console.log('-- Saved listings --');
+await allowed('own saved listing create', setDoc(doc(alice, 'saved_listings', 'alice_l9'), { userId: 'alice', listingId: 'l9', savedAt: serverTimestamp() }));
+await allowed('list own saved listings', getDocs(query(collection(alice, 'saved_listings'), where('userId', '==', 'alice'))));
+await denied("list everyone's saved listings", getDocs(collection(bob, 'saved_listings')));
+await denied("list another user's saved listings", getDocs(query(collection(bob, 'saved_listings'), where('userId', '==', 'alice'))));
+await denied('signed-out list of saved listings', getDocs(collection(anon, 'saved_listings')));
+
 console.log('-- Account deletion through lib/accountDeletion.ts (admin SDK) --');
 const { initializeApp: initAdmin } = await import('firebase-admin/app');
 const { getFirestore: adminFirestore } = await import('firebase-admin/firestore');
@@ -97,14 +104,62 @@ for (const uid of ['dave', 'erin']) {
   await admin.doc(`alert_requests/${uid}_a1`).set({ userId: uid, city: 'tel-aviv' });
   await admin.doc(`alert_requests/${uid}_a2`).set({ userId: uid, city: 'haifa' });
 }
-const counts = await deleteAccountData(admin, 'dave');
+const { countAccountData } = await import('../../lib/accountDeletion.ts');
+// Stand-in for the Storage bucket: records which photo folders are listed and deleted.
+const photoFolders = { 'listings/dave_post/': 3, 'listings/erin_post/': 2 };
+const deletedPrefixes = [];
+const bucket = {
+  getFiles: async ({ prefix }) => [Array(photoFolders[prefix] ?? 0).fill({})],
+  deleteFiles: async ({ prefix }) => { deletedPrefixes.push(prefix); },
+};
+const dry = await countAccountData(admin, 'dave', bucket);
+check('dry run counts without deleting',
+  dry.listings === 1 && dry.saved_listings === 1 && dry.alert_requests === 2 && dry.listing_photos === 3
+  && deletedPrefixes.length === 0 && (await admin.doc('listings/dave_post').get()).exists, JSON.stringify(dry));
+const counts = await deleteAccountData(admin, 'dave', bucket);
 check('deletes the user\'s listings, saved listings and alert requests',
   counts.listings === 1 && counts.saved_listings === 1 && counts.alert_requests === 2, JSON.stringify(counts));
+check('deletes only the user\'s listing photos',
+  deletedPrefixes.length === 1 && deletedPrefixes[0] === 'listings/dave_post/', JSON.stringify(deletedPrefixes));
 const left = async (col, field, uid) => (await admin.collection(col).where(field, '==', uid).get()).size;
 check('nothing of the deleted user remains',
   (await left('listings', 'ownerId', 'dave')) + (await left('saved_listings', 'userId', 'dave')) + (await left('alert_requests', 'userId', 'dave')) === 0);
 check('other users keep their data',
   (await left('listings', 'ownerId', 'erin')) === 1 && (await left('saved_listings', 'userId', 'erin')) === 1 && (await left('alert_requests', 'userId', 'erin')) === 2);
+
+console.log('-- Removing a listed Facebook post through lib/postRemoval.ts (admin SDK) --');
+const { findPostRecords, deletePostRecords } = await import('../../lib/postRemoval.ts');
+const URL_A = 'https://www.facebook.com/groups/1/posts/111';
+const URL_B = 'https://www.facebook.com/groups/1/posts/222';
+for (const [id, url] of [['LA', URL_A], ['LB', URL_B]]) {
+  await admin.doc(`listings/${id}`).set({ source_url: url, original_text: 'text', phone_numbers: ['+972500000000'] });
+  await admin.doc(`raw_posts/raw_${id}`).set({ source_url: url, created_listing_id: id });
+  await admin.doc(`listing_sources/src_${id}`).set({ listing_id: id, raw_post_id: `raw_${id}` });
+  await admin.doc(`gemini_calls/gem_${id}`).set({ listing_id: id, input: 'text' });
+  await admin.doc(`geocoding_calls/geo_${id}`).set({ listing_id: id, query: 'street' });
+}
+// A repost of A in another group, merged into listing LA by the dedupe stage.
+await admin.doc('raw_posts/raw_LA_dup').set({ source_url: 'https://www.facebook.com/groups/2/posts/333', canonical_listing_id: 'LA' });
+const postPhotos = { 'listings/LA/': 4, 'listings/LB/': 1 };
+const postDeleted = [];
+const postBucket = {
+  getFiles: async ({ prefix }) => [Array(postPhotos[prefix] ?? 0).fill({})],
+  deleteFiles: async ({ prefix }) => { postDeleted.push(prefix); },
+};
+const found = await findPostRecords(admin, { sourceUrl: URL_A }, postBucket);
+check('finds every record of the post, including reposts merged into it',
+  found.listings.join() === 'LA' && found.raw_posts.sort().join() === 'raw_LA,raw_LA_dup'
+  && found.listing_sources.join() === 'src_LA' && found.gemini_calls.join() === 'gem_LA'
+  && found.geocoding_calls.join() === 'geo_LA' && found.listing_photos === 4 && postDeleted.length === 0,
+  JSON.stringify(found));
+check('lookup by listing ID finds the same records',
+  JSON.stringify(await findPostRecords(admin, { listingId: 'LA' }, postBucket)) === JSON.stringify(found));
+await deletePostRecords(admin, found, postBucket);
+const gone = await Promise.all(['listings/LA', 'raw_posts/raw_LA', 'raw_posts/raw_LA_dup', 'listing_sources/src_LA', 'gemini_calls/gem_LA', 'geocoding_calls/geo_LA'].map(p => admin.doc(p).get()));
+check('removes the post, its stored copies, processing records and photos',
+  gone.every(d => !d.exists) && postDeleted.join() === 'listings/LA/', JSON.stringify(postDeleted));
+const kept = await Promise.all(['listings/LB', 'raw_posts/raw_LB', 'gemini_calls/gem_LB'].map(p => admin.doc(p).get()));
+check('other posts are untouched', kept.every(d => d.exists));
 
 const failed = results.filter(ok => !ok).length;
 console.log(`\n${results.length - failed}/${results.length} passed`);

@@ -15,9 +15,10 @@ service cloud.firestore {
       allow get: if request.auth != null
                  && resource.data.userId == request.auth.uid;
 
-      // list: any authenticated user can execute a query
-      // (clients always query with where('userId','==',uid) — enforced by app code)
-      allow list: if request.auth != null;
+      // list: only queries limited to the caller's own docs
+      // (services/savedService.ts queries where('userId', '==', uid))
+      allow list: if request.auth != null
+                  && resource.data.userId == request.auth.uid;
 
       // create: userId field must match the authenticated caller
       allow create: if request.auth != null

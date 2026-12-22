@@ -135,7 +135,7 @@ export const ru: HomeCopy = {
   groupToday: 'Сегодня',
   groupThisWeek: 'На этой неделе',
   groupEarlier: 'Раньше',
-  live: 'Онлайн',
+  updatedDaily: 'Обновляется ежедневно',
   feedNewToday: (n: number) => `${n.toLocaleString('ru')} ${plural(n, 'новое', 'новых', 'новых')} за сегодня`,
   feedLastPost: (rel: string) => `последний новый пост ${rel}`,
   priceUnclear: 'Цена неясна, смотрите пост',

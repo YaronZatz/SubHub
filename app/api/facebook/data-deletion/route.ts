@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
-import { adminDb, adminAuth } from '@/lib/firebase-admin';
+import { adminDb, adminAuth, adminStorage } from '@/lib/firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { deleteAccountData } from '@/lib/accountDeletion';
 
@@ -50,8 +50,8 @@ async function deleteUserData(facebookUserId: string, confirmationCode: string) 
 
     if (firebaseUid) {
       // Everything tied to the account: posted listings, saved listings and
-      // alerts early-list requests (the privacy policy promises all three).
-      await deleteAccountData(adminDb, firebaseUid);
+      // alerts early-list requests, and the posted listings' photos in Storage.
+      await deleteAccountData(adminDb, firebaseUid, adminStorage.bucket());
 
       // Delete the Firebase Auth account
       await adminAuth.deleteUser(firebaseUid);

@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { openConsentSettings } from '@/lib/consent';
 import Logo from '@/components/shared/Logo';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { LEGAL_LAST_UPDATED, formatMonthYear, legalCopy, mailtoHref } from '@/lib/legalCopy';
+import { LEGAL_LAST_UPDATED, formatMonthYear, legalCopy, mailtoHref, mailSubject, CONTACT_EMAIL } from '@/lib/legalCopy';
 
 export default function PrivacyContent() {
   const { language } = useLanguage();
@@ -49,7 +49,7 @@ export default function PrivacyContent() {
                 </div>
               ))}
               {/* The cookies section: change the analytics choice right here (mobile has no footer). */}
-              {section.title.startsWith('7.') && (
+              {section.id === 'cookies' && (
                 <div className="px-6 py-4">
                   <button
                     type="button"
@@ -71,13 +71,13 @@ export default function PrivacyContent() {
             {t.contactBody}
           </p>
           <a
-            href={mailtoHref(t.contactMailSubject)}
+            href={mailtoHref(mailSubject('privacy', language, t.contactMailSubject))}
             className="inline-flex items-center gap-2 text-sm font-bold text-brand-600 hover:underline"
           >
             <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
             </svg>
-            support@subhub.app
+            {CONTACT_EMAIL}
           </a>
         </section>
 

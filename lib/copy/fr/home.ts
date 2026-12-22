@@ -132,7 +132,7 @@ export const fr: HomeCopy = {
   groupToday: 'Aujourd’hui',
   groupThisWeek: 'Cette semaine',
   groupEarlier: 'Plus tôt',
-  live: 'En direct',
+  updatedDaily: 'Mis à jour chaque jour',
   feedNewToday: (n: number) => `${n.toLocaleString('fr')} ${plural(n, 'nouvelle', 'nouvelles')} aujourd’hui`,
   feedLastPost: (rel: string) => `dernière publication ${rel}`,
   priceUnclear: 'Prix incertain, voir la publication',
