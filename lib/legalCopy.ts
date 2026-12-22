@@ -439,7 +439,7 @@ export function legalCopy(language: string): LegalCopy {
 }
 
 /** The one contact address shown on every legal page and used in every mailto link. */
-export const CONTACT_EMAIL = 'support@subhub.app';
+export const CONTACT_EMAIL = 'support@thesubhub.net';
 
 /** Fixed English start of every request subject, so the inbox can filter on it in any language. */
 const MAIL_SUBJECT_PREFIX = {
