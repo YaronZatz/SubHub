@@ -130,10 +130,13 @@ async function main() {
   for (const doc of [...lowConfSnap.docs, ...needsReviewSnap.docs]) {
     if (!docMap.has(doc.id)) docMap.set(doc.id, doc);
   }
-  const docs = [...docMap.values()].filter(doc => {
-    const d = doc.data();
-    return d.originalText && d.originalText.length > 30;
-  });
+  // Post text is server only (listing_private); older listings may still carry it publicly.
+  const textOf = new Map();
+  for (const doc of docMap.values()) {
+    const p = (await db.collection('listing_private').doc(doc.id).get()).data() ?? {};
+    textOf.set(doc.id, p.original_text || p.originalText || doc.data().originalText || doc.data().original_text || '');
+  }
+  const docs = [...docMap.values()].filter(doc => textOf.get(doc.id).length > 30);
 
   console.log(`Found ${docs.length} listings to re-parse (${lowConfSnap.size} low-conf + ${needsReviewSnap.size} needs-review, deduplicated).\n`);
 
@@ -151,7 +154,7 @@ async function main() {
 
     let loc;
     try {
-      loc = await extractLocation(data.originalText, data.groupName);
+      loc = await extractLocation(textOf.get(doc.id), data.groupName);
     } catch (err) {
       console.log(`Gemini error: ${err.message}`);
       stillFailed++;

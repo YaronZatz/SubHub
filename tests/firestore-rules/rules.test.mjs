@@ -161,6 +161,23 @@ check('removes the post, its stored copies, processing records and photos',
 const kept = await Promise.all(['listings/LB', 'raw_posts/raw_LB', 'gemini_calls/gem_LB'].map(p => admin.doc(p).get()));
 check('other posts are untouched', kept.every(d => d.exists));
 
+console.log('-- Private post data is server only --');
+await admin.doc('listings/PUB1').set({ source_url: 'https://www.facebook.com/groups/9/posts/1', ai_summary: 'Two rooms', status: 'active' });
+await admin.doc('listing_private/PUB1').set({ original_text: 'Call 050-000-0000', phone_numbers: ['+972500000000'], author_id: 'Dana' });
+await admin.doc('raw_posts/RAW1').set({ text: 'Call 050-000-0000', phone_numbers: ['+972500000000'] });
+await allowed('visitors can read a public listing', getDoc(doc(anon, 'listings', 'PUB1')));
+await denied('visitors cannot read private post data', getDoc(doc(anon, 'listing_private', 'PUB1')));
+await denied('visitors cannot list private post data', getDocs(collection(anon, 'listing_private')));
+await denied('signed-in users cannot read private post data', getDoc(doc(alice, 'listing_private', 'PUB1')));
+await denied('signed-in users cannot write private post data', setDoc(doc(alice, 'listing_private', 'PUB1'), { original_text: 'x' }));
+await denied('visitors cannot read stored raw posts', getDoc(doc(anon, 'raw_posts', 'RAW1')));
+await denied('signed-in users cannot list stored raw posts', getDocs(collection(alice, 'raw_posts')));
+const { postTextFor } = await import('../../webhook/src/privateFields.ts');
+check('the pipeline reads post text from the private record',
+  (await postTextFor(admin, 'PUB1', { original_text: 'old public copy' })) === 'Call 050-000-0000');
+check('...and from the public record of listings created before the migration',
+  (await postTextFor(admin, 'NOPRIV', { original_text: 'legacy text' })) === 'legacy text');
+
 const failed = results.filter(ok => !ok).length;
 console.log(`\n${results.length - failed}/${results.length} passed`);
 process.exit(failed ? 1 : 0);

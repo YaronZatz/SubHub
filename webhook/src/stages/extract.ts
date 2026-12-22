@@ -19,6 +19,7 @@ import {
   EXTRACT_MODEL,
 } from '../prompts/extract-v1.js';
 import type { GeminiExtractionResponse, GeminiCallLog, ExtractionConfidence } from '../types.js';
+import { postTextFor } from '../privateFields.js';
 
 const GEMINI_API_KEY = defineSecret('GEMINI_API_KEY');
 const EXTRACTOR_VERSION = 'v1.0';
@@ -39,7 +40,7 @@ export const extractStage = onDocumentWritten(
 
     const listingRef = event.data!.after.ref;
     const listingId = event.params['listingId'];
-    const text: string = typeof after['original_text'] === 'string' ? after['original_text'] : '';
+    const text = await postTextFor(db, listingId, after);
     const groupName: string | undefined = typeof after['group_name'] === 'string'
       ? after['group_name']
       : undefined;

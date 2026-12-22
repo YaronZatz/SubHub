@@ -64,11 +64,18 @@ export async function countAccountData(db: Firestore, uid: string, bucket?: Phot
  */
 export async function deleteAccountData(db: Firestore, uid: string, bucket?: PhotoBucket): Promise<AccountDataCounts> {
   const counts: AccountDataCounts = {};
+  const listingIds = await idsWhere(db, 'listings', 'ownerId', uid);
   if (bucket) {
-    const listingIds = await idsWhere(db, 'listings', 'ownerId', uid);
     for (const id of listingIds) await bucket.deleteFiles({ prefix: listingPhotoPrefix(id) });
     counts.listing_photo_folders = listingIds.length;
   }
+  // Server-only records of those listings (see lib/privateFields.ts), if any.
+  let privates = 0;
+  for (const id of listingIds) {
+    const ref = db.collection('listing_private').doc(id);
+    if ((await ref.get()).exists) { await ref.delete(); privates++; }
+  }
+  counts.listing_private = privates;
   for (const { collection, field } of USER_DATA) {
     counts[collection] = await deleteWhere(db, collection, field, uid);
   }

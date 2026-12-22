@@ -16,6 +16,7 @@ import { defineSecret } from 'firebase-functions/params';
 import { getFirestore } from 'firebase-admin/firestore';
 import { GoogleGenAI, Type } from '@google/genai';
 import type { GeminiCallLog } from '../types.js';
+import { postTextFor } from '../privateFields.js';
 
 const GEMINI_API_KEY = defineSecret('GEMINI_API_KEY');
 const TITLE_PROMPT_VERSION = 'v1.0';
@@ -50,7 +51,7 @@ export const titleStage = onDocumentWritten(
     const neighborhood: string = typeof after['neighborhood'] === 'string' ? after['neighborhood'] : '';
     const street: string = typeof after['street'] === 'string' ? after['street'] : '';
     const pinStatus: string = typeof after['pin_status'] === 'string' ? after['pin_status'] : '';
-    const originalText: string = typeof after['original_text'] === 'string' ? after['original_text'] : '';
+    const originalText = await postTextFor(db, listingId, after);
 
     const locationSummary = [street, neighborhood, city].filter(Boolean).join(', ');
 

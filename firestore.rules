@@ -9,6 +9,17 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Server only (admin SDK): full post text, phone numbers and poster identifiers of
+    // collected posts (lib/privateFields.ts), and the hashed blocklist of posts removed at
+    // the poster's request (lib/blocklist.ts). No client may read or write them.
+    // Everything not matched here (raw_posts, gemini_calls, ...) is denied as well.
+    match /listing_private/{docId} {
+      allow read, write: if false;
+    }
+    match /removed_posts/{docId} {
+      allow read, write: if false;
+    }
+
     // Per-user saved listings
     match /saved_listings/{docId} {
       // get: only the owning user can read their own doc
