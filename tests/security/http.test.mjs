@@ -212,10 +212,15 @@ test('translate: caller text is ignored and cannot be planted on a listing', asy
   assert.doesNotMatch(JSON.stringify(doc), /PLANTED/);
 });
 
-test('translate: rate limited per client', async () => {
-  const ip = { 'X-Forwarded-For': '198.51.100.3' };
+test('translate: rate limited per client, and a forged leading X-Forwarded-For does not reset it', async () => {
   const statuses = [];
-  for (let i = 0; i < 31; i++) statuses.push((await call('POST', '/api/translate', { headers: ip, body: { listingId: 'missing-id', targetLanguage: 'he' } })).status);
+  for (let i = 0; i < 31; i++) {
+    // Only the last hop (added by Google) identifies the client when the platform
+    // header is absent. Whether App Hosting overwrites a forged x-fah-client-ip can
+    // only be checked on the live site (see docs/release-checks.md).
+    const headers = { 'X-Forwarded-For': `10.0.${i}.1, 198.51.100.3` };
+    statuses.push((await call('POST', '/api/translate', { headers, body: { listingId: 'missing-id', targetLanguage: 'he' } })).status);
+  }
   assert.deepEqual([...new Set(statuses.slice(0, 30))], [404]);
   assert.equal(statuses[30], 429);
 });

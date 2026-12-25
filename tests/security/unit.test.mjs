@@ -10,7 +10,7 @@ import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkSecret, requireAdmin, requireWebhookSecret, MIN_SECRET_LENGTH } from '../../lib/serverSecrets.ts';
-import { RateLimiter } from '../../lib/rateLimit.ts';
+import { RateLimiter, clientKey } from '../../lib/rateLimit.ts';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const GOOD = 'a'.repeat(MIN_SECRET_LENGTH) + '-test-secret';
@@ -94,6 +94,17 @@ test('rate limiter: allows the limit, refuses the next, resets after the window'
   assert.deepEqual([0, 1, 2, 3].map(() => rl.take('ip', 0)), [true, true, true, false]);
   assert.equal(rl.take('other', 0), true, 'keys are independent');
   assert.equal(rl.take('ip', 1000), true, 'new window');
+});
+
+test('client key: forged headers do not change it', () => {
+  const r = (host, headers) => new Request(`https://${host}/api/translate`, { headers: { host, ...headers } });
+  // Through App Hosting: the platform header wins, X-Forwarded-For is ignored.
+  assert.equal(clientKey(r('thesubhub.net', { 'x-fah-client-ip': '203.0.113.7', 'x-forwarded-for': '1.1.1.1, 203.0.113.7, 35.191.0.1' })), '203.0.113.7');
+  assert.equal(clientKey(r('thesubhub.net', { 'x-fah-client-ip': '203.0.113.7', 'x-forwarded-for': '9.9.9.9' })), '203.0.113.7');
+  // Straight to run.app: a forged x-fah-client-ip is ignored, the last X-Forwarded-For hop is used.
+  assert.equal(clientKey(r('web-1.us-east4.run.app', { 'x-fah-client-ip': '6.6.6.6', 'x-forwarded-for': '6.6.6.6, 198.51.100.4' })), '198.51.100.4');
+  assert.equal(clientKey(r('web-1.us-east4.run.app', { 'x-forwarded-for': '1.2.3.4, 5.6.7.8, 198.51.100.4' })), '198.51.100.4');
+  assert.equal(clientKey(r('web-1.us-east4.run.app', {})), 'unknown');
 });
 
 // ─── Source checks over every route ─────────────────────────────────────────
