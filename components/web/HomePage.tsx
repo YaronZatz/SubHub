@@ -116,10 +116,6 @@ export function WebHomePage({
       <section className="bg-brand-50">
         <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-12 px-6 pt-10">
           <div className="flex min-w-0 flex-[1_1_460px] flex-col gap-5">
-            <span className="inline-flex items-center gap-2 self-start rounded-full border border-brand-100 bg-white px-3 py-1 text-[13px] font-medium text-muted">
-              <span className="h-2 w-2 rounded-full bg-accent-500" />
-              {copy.badge}
-            </span>
             <h1 className="font-display text-[44px] font-extrabold leading-[1.02] tracking-[-0.035em] lg:text-[66px]">
               {copy.headlineLead}{' '}
               <span className="text-brand-600 [box-shadow:inset_0_-12px_0_var(--color-accent-100)]">{copy.headlineAccent}</span>
