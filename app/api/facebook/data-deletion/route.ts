@@ -2,7 +2,8 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
-import { adminDb, adminAuth } from '@/lib/firebase-admin';
+import { adminDb, adminAuth, adminStorage } from '@/lib/firebase-admin';
+import { deleteAccountData, isFacebookUserId, isValidUid } from '@/lib/accountDeletion';
 import { FieldValue } from 'firebase-admin/firestore';
 
 /** Verify and decode a Facebook signed_request */
@@ -42,25 +43,16 @@ async function deleteUserData(facebookUserId: string, confirmationCode: string) 
     let firebaseUid: string | null = null;
     try {
       const record = await adminAuth.getUserByProviderUid('facebook.com', facebookUserId);
-      firebaseUid = record.uid;
+      if (isValidUid(record.uid)) firebaseUid = record.uid;
     } catch {
       // User may not exist in Firebase Auth (already deleted or never signed up)
     }
 
     if (firebaseUid) {
-      // Delete the user's listings and any server-only copy of their post data
-      // (listing_private/{id}, same ID). Batches stay under Firestore's 500-write limit.
-      const snap = await adminDb
-        .collection('listings')
-        .where('ownerId', '==', firebaseUid)
-        .get();
-
-      const refs = snap.docs.flatMap(doc => [doc.ref, adminDb.collection('listing_private').doc(doc.id)]);
-      for (let i = 0; i < refs.length; i += 400) {
-        const batch = adminDb.batch();
-        refs.slice(i, i + 400).forEach(ref => batch.delete(ref));
-        await batch.commit();
-      }
+      // Everything tied to the account, selected by this verified owner's user ID
+      // only: posted listings with their photos and server-only copies, saved
+      // listings and alert requests. Throws on an invalid ID, deleting nothing.
+      await deleteAccountData(adminDb, firebaseUid, adminStorage.bucket());
 
       // Delete the Firebase Auth account
       await adminAuth.deleteUser(firebaseUid);
@@ -97,7 +89,9 @@ export async function POST(req: NextRequest) {
   }
 
   const data = parseSignedRequest(signedRequest, appSecret);
-  if (!data?.user_id) {
+  // Facebook user IDs are strings of digits; anything else is refused before any lookup.
+  const facebookUserId = data?.user_id;
+  if (!isFacebookUserId(facebookUserId)) {
     return NextResponse.json({ error: 'Invalid signed_request' }, { status: 400 });
   }
 
@@ -108,13 +102,13 @@ export async function POST(req: NextRequest) {
 
   // Record the request immediately so the status page works right away
   await adminDb.collection('data_deletion_requests').doc(confirmationCode).set({
-    facebookUserId: data.user_id,
+    facebookUserId,
     status: 'pending',
     requestedAt: FieldValue.serverTimestamp(),
   });
 
   // Run deletion in background — Facebook expects a fast response
-  deleteUserData(data.user_id, confirmationCode).catch(console.error);
+  deleteUserData(facebookUserId, confirmationCode).catch(console.error);
 
   return NextResponse.json({ url: statusUrl, confirmation_code: confirmationCode });
 }
