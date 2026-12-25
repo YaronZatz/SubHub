@@ -187,6 +187,19 @@ test('public pages and the public API still work', async () => {
   }
 });
 
+test('search engines are kept out: noindex header and meta, robots.txt allows crawling', async () => {
+  for (const path of ['/', '/city/tel-aviv', '/listing/sec-test-1', '/api/cities/tel-aviv/browse']) {
+    const res = await call('GET', path);
+    assert.equal(res.headers.get('x-robots-tag'), 'noindex, nofollow', path);
+    if (!path.startsWith('/api/')) assert.match(await res.text(), /<meta name="robots" content="noindex, nofollow"/, path);
+  }
+  const robots = await call('GET', '/robots.txt');
+  assert.equal(robots.status, 200);
+  const body = await robots.text();
+  assert.match(body, /Allow: \//);
+  assert.doesNotMatch(body, /Disallow/);
+});
+
 test('translate: bad input 400, unknown listing 404, stored translation reused', async () => {
   const ip = { 'X-Forwarded-For': '198.51.100.1' };
   assert.equal((await call('POST', '/api/translate', { headers: ip, body: 'not json' })).status, 400);

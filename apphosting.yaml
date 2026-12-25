@@ -6,6 +6,8 @@ runConfig:
   cpu: 1
   memoryMiB: 512
   minInstances: 1
+  # Low while the site has not launched; raise before launch (each instance: 1 vCPU, 512 MiB).
+  maxInstances: 3
 
 scripts:
   buildCommand: npm run build
