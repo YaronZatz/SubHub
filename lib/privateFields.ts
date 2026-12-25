@@ -100,38 +100,65 @@ type MigrationStats = Record<MigrationOutcome, number> & {
   /** Of those, how many carried no private fields. */
   stale_without_fields: number;
   stale_by_stage: Record<string, number>;
+  /** Owners' own listings (with an ownerId) that change. */
+  owned_changed: number;
+  /** IDs given to migrateIds that do not exist. */
+  missing: number;
   fields: Record<string, number>;
 };
+type MigrateOptions = { execute: boolean; onListing?: (id: string, outcome: MigrationOutcome, fields: string[]) => void };
+
+function emptyStats(): MigrationStats {
+  return {
+    listings: 0, clean: 0, would_move: 0, moved: 0, skipped_changed: 0, failed_verify: 0,
+    stale: 0, stale_without_fields: 0, stale_by_stage: {}, owned_changed: 0, missing: 0, fields: {},
+  };
+}
+
+async function migrateOne(db: Firestore, snap: DocumentSnapshot, stats: MigrationStats, { execute, onListing }: MigrateOptions) {
+  const stage = snap.get('pipeline_stage') as string;
+  const owned = !!snap.get('ownerId');
+  const { outcome, fields, stale } = await migrateListing(db, snap, execute);
+  stats.listings++;
+  stats[outcome]++;
+  if (outcome !== 'clean') for (const f of fields) stats.fields[f] = (stats.fields[f] ?? 0) + 1;
+  const changed = outcome === 'moved' || outcome === 'would_move';
+  if (changed && owned) stats.owned_changed++;
+  if (stale && changed) {
+    stats.stale++;
+    if (!fields.length) stats.stale_without_fields++;
+    stats.stale_by_stage[stage] = (stats.stale_by_stage[stage] ?? 0) + 1;
+  }
+  onListing?.(snap.id, outcome, fields);
+}
 
 /** Walks every listing in pages of `pageSize`, in document ID order. */
 export async function migrateAll(
   db: Firestore,
-  { execute, pageSize = 300, onListing }: { execute: boolean; pageSize?: number; onListing?: (id: string, outcome: MigrationOutcome, fields: string[]) => void },
+  { execute, pageSize = 300, onListing }: MigrateOptions & { pageSize?: number },
 ): Promise<MigrationStats> {
-  const stats: MigrationStats = {
-    listings: 0, clean: 0, would_move: 0, moved: 0, skipped_changed: 0, failed_verify: 0,
-    stale: 0, stale_without_fields: 0, stale_by_stage: {}, fields: {},
-  };
+  const stats = emptyStats();
   let last: DocumentSnapshot | undefined;
   for (;;) {
     let q = db.collection('listings').orderBy('__name__').limit(pageSize);
     if (last) q = q.startAfter(last);
     const page = await q.get();
     if (page.empty) break;
-    for (const snap of page.docs) {
-      const stage = snap.get('pipeline_stage') as string;
-      const { outcome, fields, stale } = await migrateListing(db, snap, execute);
-      stats.listings++;
-      stats[outcome]++;
-      if (outcome !== 'clean') for (const f of fields) stats.fields[f] = (stats.fields[f] ?? 0) + 1;
-      if (stale && (outcome === 'moved' || outcome === 'would_move')) {
-        stats.stale++;
-        if (!fields.length) stats.stale_without_fields++;
-        stats.stale_by_stage[stage] = (stats.stale_by_stage[stage] ?? 0) + 1;
-      }
-      onListing?.(snap.id, outcome, fields);
-    }
+    for (const snap of page.docs) await migrateOne(db, snap, stats, { execute, onListing });
     last = page.docs[page.docs.length - 1];
+  }
+  return stats;
+}
+
+/** Same as migrateAll, for the given listing IDs only (a pilot run). */
+export async function migrateIds(db: Firestore, ids: string[], { execute, onListing }: MigrateOptions): Promise<MigrationStats> {
+  const stats = emptyStats();
+  const unique = [...new Set(ids.map(id => id.trim()).filter(Boolean))];
+  if (!unique.length) return stats;
+  const snaps = await db.getAll(...unique.map(id => db.collection('listings').doc(id)));
+  for (const snap of snaps) {
+    if (!snap.exists) { stats.missing++; continue; }
+    await migrateOne(db, snap, stats, { execute, onListing });
   }
   return stats;
 }

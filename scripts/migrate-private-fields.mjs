@@ -6,12 +6,13 @@
 //
 //   npm run migrate-private-fields -- --project <id>                    (dry run)
 //   npm run migrate-private-fields -- --project <id> --execute          (moves)
+//   npm run migrate-private-fields -- --project <id> --ids a,b,c [--execute]  (only these listings)
 //   npm run migrate-private-fields -- --project <id> --restore [--keep-stage] [--execute]
 //
-// Credentials: --project <id> uses Application Default Credentials
-// (gcloud auth application-default login), so no key file is needed. A service
-// account key also works: --key <path> or GOOGLE_APPLICATION_CREDENTIALS; keep it
-// outside the repository.
+// Credentials: --project <id> uses your gcloud login (short-lived tokens from
+// `gcloud auth print-access-token`, refreshed as needed; nothing is stored), so no
+// key file is needed. A service account key also works: --key <path> or
+// GOOGLE_APPLICATION_CREDENTIALS; keep it outside the repository.
 //
 // Listings at a stage a Cloud Function watches (pending_extraction ... titled) would
 // restart that stage on any write, e.g. a Gemini extraction. The same single write
@@ -33,9 +34,10 @@
 // read it for older listings), so no listing is created the old way afterwards.
 
 import { readFileSync } from 'node:fs';
-import { initializeApp, cert, applicationDefault } from 'firebase-admin/app';
+import { initializeApp, cert } from 'firebase-admin/app';
+import { execSync } from 'node:child_process';
 import { getFirestore } from 'firebase-admin/firestore';
-import { migrateAll, restoreAll } from '../lib/privateFields.ts';
+import { migrateAll, migrateIds, restoreAll } from '../lib/privateFields.ts';
 
 const args = process.argv.slice(2);
 const opt = name => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : undefined; };
@@ -46,13 +48,24 @@ const projectArg = opt('project');
 let db, projectId;
 if (projectArg) {
   projectId = projectArg;
-  db = getFirestore(initializeApp({ credential: applicationDefault(), projectId }));
+  // Tokens from the gcloud login of whoever runs the script, never printed.
+  // firebase-admin's Firestore only takes a key or ADC, so use the underlying client.
+  const { Firestore } = await import('@google-cloud/firestore');
+  const { OAuth2Client } = await import('google-auth-library');
+  const token = () => ({
+    access_token: execSync('gcloud auth print-access-token', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(),
+    expiry_date: Date.now() + 30 * 60_000,
+  });
+  const authClient = new OAuth2Client();
+  authClient.setCredentials(token());
+  authClient.refreshHandler = async () => token();
+  db = new Firestore({ projectId, authClient });
 } else if (keyPath) {
   const key = JSON.parse(readFileSync(keyPath, 'utf8'));
   projectId = key.project_id;
   db = getFirestore(initializeApp({ credential: cert(key) }));
 } else {
-  console.error('Give --project <id> (Application Default Credentials) or --key <path>.');
+  console.error('Give --project <id> (your gcloud login) or --key <path>.');
   process.exit(2);
 }
 console.log(`Project: ${projectId}. ${execute ? 'EXECUTE: listings will change.' : 'Dry run: nothing will change.'}`);
@@ -70,18 +83,22 @@ if (args.includes('--restore')) {
 }
 
 const attention = [];
-const stats = await migrateAll(db, {
-  execute,
-  onListing: (id, outcome, fields) => {
-    if (outcome === 'skipped_changed' || outcome === 'failed_verify') attention.push(`${id}: ${outcome} (${fields.join(', ')})`);
-  },
-});
+const onListing = (id, outcome, fields) => {
+  if (outcome === 'skipped_changed' || outcome === 'failed_verify') attention.push(`${id}: ${outcome} (${fields.join(', ')})`);
+};
+const idsArg = opt('ids');
+if (idsArg !== undefined && !idsArg.trim()) { console.error('--ids needs a comma-separated list of listing IDs.'); process.exit(2); }
+const stats = idsArg
+  ? await migrateIds(db, idsArg.split(','), { execute, onListing })
+  : await migrateAll(db, { execute, onListing });
+if (idsArg) console.log(`Only the listed IDs: ${idsArg.split(',').filter(Boolean).length} given, ${stats.missing} not found.`);
 
 console.log(`\nListings checked: ${stats.listings}`);
 console.log(`Already clean: ${stats.clean}`);
 console.log(execute ? `Moved: ${stats.moved}` : `Would change: ${stats.would_move}`);
 console.log(`  of which at a watched stage, ${execute ? 'marked' : 'to be marked'} rejected (stale_unprocessed): ${stats.stale} ${JSON.stringify(stats.stale_by_stage)}`);
 console.log(`  of those, with no private fields to move: ${stats.stale_without_fields}`);
+console.log(`  owners' own listings that change: ${stats.owned_changed}`);
 console.log('Fields:', JSON.stringify(stats.fields));
 if (attention.length) {
   console.log(`\nNeeds another run (${attention.length}):`);
