@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300; // 5 min - sync runs can take a while
 import { NextRequest, NextResponse } from 'next/server';
+import { requireAdmin } from '@/lib/serverSecrets';
 import {
   startApifyRun,
   waitForRunAndGetResults,
@@ -21,6 +22,9 @@ const VIEW_OPTIONS: ViewOption[] = [
  * then return results. Ensures we never return data from an incomplete run.
  */
 export async function POST(req: NextRequest) {
+  const denied = requireAdmin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
 

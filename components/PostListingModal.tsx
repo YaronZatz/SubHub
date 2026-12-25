@@ -233,8 +233,11 @@ export default function PostListingModal({ onAdd, onClose, onViewOnMap, language
     const TOTAL = EXTRACT_FIELDS.length;
     const ANIM_MS = 2000;
 
-    // Fire the API call
-    const apiPromise = extractListingPost(pasteText.trim());
+    // Fire the API call (the server action needs the signed-in user's ID token)
+    const currentUser = getAuth().currentUser;
+    const apiPromise = currentUser
+      ? currentUser.getIdToken().then(token => extractListingPost(pasteText.trim(), token))
+      : Promise.reject(new Error('UNAUTHORIZED'));
 
     // Schedule animation ticks
     const animDonePromise = new Promise<void>(resolve => {

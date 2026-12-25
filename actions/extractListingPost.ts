@@ -1,6 +1,12 @@
 'use server';
 
 import { GoogleGenAI } from '@google/genai';
+import { adminAuth } from '@/lib/firebase-admin';
+import { RateLimiter } from '@/lib/rateLimit';
+
+const MAX_POST_CHARS = 6000;
+// Per signed-in user: 20 extractions per hour (per server instance).
+const perUser = new RateLimiter(20, 60 * 60_000);
 
 export interface ExtractedListingPost {
   price: number | null;
@@ -107,9 +113,21 @@ function parseExtractedJson(raw: string): ExtractedListingPost {
 
 /**
  * Server Action: extract structured listing data from pasted post text using Gemini.
+ * Requires the caller's Firebase ID token; text is capped and calls are rate limited.
  * Uses a purpose-built prompt distinct from the ingestion pipeline.
  */
-export async function extractListingPost(postText: string): Promise<ExtractedListingPost> {
+export async function extractListingPost(postText: string, idToken: string): Promise<ExtractedListingPost> {
+  // Server actions are public endpoints: only signed-in users may spend Gemini calls.
+  let uid: string;
+  try {
+    uid = (await adminAuth.verifyIdToken(idToken)).uid;
+  } catch {
+    throw new Error('UNAUTHORIZED');
+  }
+  if (typeof postText !== 'string' || !postText.trim()) throw new Error('EMPTY_TEXT');
+  if (!perUser.take(uid)) throw new Error('RATE_LIMITED');
+  postText = postText.slice(0, MAX_POST_CHARS);
+
   const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY || '';
   if (!apiKey) {
     throw new Error('GEMINI_API_KEY is not configured.');

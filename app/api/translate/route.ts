@@ -1,7 +1,23 @@
+/**
+ * POST /api/translate — translate a listing's public text into the visitor's language.
+ *
+ * Body: { listingId: string, targetLanguage: string, field?: 'summary' | 'original' }
+ *
+ * The text always comes from the listing itself, never from the caller, so this route
+ * cannot be used to translate (or plant) arbitrary text. Only public listing fields are
+ * read: `ai_summary` for 'summary', `originalText` (or legacy `original_text`) for 'original'.
+ *
+ * - Summary translations are stored on the listing (summaryTranslations.<lang>) and
+ *   reused, so each listing and language costs at most one Gemini call.
+ * - Original-text translations are kept only in this instance's memory: storing them
+ *   would put a copy of post text in a public field.
+ * - Requests are rate limited per client and per instance.
+ */
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { GoogleGenAI } from '@google/genai';
 import { adminDb } from '@/lib/firebase-admin';
+import { RateLimiter, clientKey } from '@/lib/rateLimit';
 
 const LANGUAGE_NAMES: Record<string, string> = {
   en: 'English',
@@ -9,47 +25,88 @@ const LANGUAGE_NAMES: Record<string, string> = {
   ru: 'Russian', uk: 'Ukrainian', pt: 'Portuguese', de: 'German', zh: 'Chinese',
 };
 
+const LISTING_ID = /^[A-Za-z0-9_-]{1,128}$/;
+const MAX_SOURCE_CHARS = 4000;
+
+// Per client: 30 requests per 10 minutes. Per instance: 300 Gemini calls per hour.
+const perClient = new RateLimiter(30, 10 * 60_000);
+const geminiBudget = new RateLimiter(300, 60 * 60_000);
+
+const originalCache = new Map<string, string>();
+const ORIGINAL_CACHE_MAX = 2000;
+
+function json(body: unknown, status = 200) {
+  return NextResponse.json(body, { status });
+}
+
 export async function POST(req: NextRequest) {
-  const { text, targetLanguage, listingId } = await req.json();
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: 'Invalid input' }, 400);
+  }
+  const listingId = typeof body.listingId === 'string' ? body.listingId : '';
+  const targetLanguage = typeof body.targetLanguage === 'string' ? body.targetLanguage : '';
+  const field = body.field === 'original' ? 'original' : body.field === undefined || body.field === 'summary' ? 'summary' : null;
 
-  if (!text || !targetLanguage || !LANGUAGE_NAMES[targetLanguage]) {
-    return NextResponse.json({ error: 'Invalid input' }, { status: 400 });
+  if (!LISTING_ID.test(listingId) || !LANGUAGE_NAMES[targetLanguage] || !field) {
+    return json({ error: 'Invalid input' }, 400);
+  }
+  if (!perClient.take(clientKey(req))) {
+    return json({ error: 'Too many requests' }, 429);
   }
 
-  // Check Firestore cache first (only when a listingId is provided)
-  if (listingId) {
-    try {
-      const docRef = adminDb.collection('listings').doc(listingId);
-      const snap = await docRef.get();
-      const cached = snap.exists ? snap.data()?.summaryTranslations?.[targetLanguage] : null;
-      if (cached) {
-        return NextResponse.json({ translation: cached });
-      }
-    } catch (err) {
-      console.warn('[/api/translate] Firestore read failed, proceeding to translate:', err);
-    }
+  let snap;
+  try {
+    snap = await adminDb.collection('listings').doc(listingId).get();
+  } catch (err) {
+    console.error('[/api/translate] listing read failed:', err);
+    return json({ error: 'Translation unavailable' }, 503);
   }
+  if (!snap.exists) return json({ error: 'Not found' }, 404);
+  const data = snap.data() ?? {};
+
+  const source = field === 'summary' ? data.ai_summary : (data.originalText ?? data.original_text);
+  if (typeof source !== 'string' || !source.trim()) return json({ error: 'Not found' }, 404);
+
+  const cacheKey = `${listingId}:${targetLanguage}`;
+  if (field === 'summary') {
+    const cached = data.summaryTranslations?.[targetLanguage];
+    if (typeof cached === 'string' && cached) return json({ translation: cached });
+  } else {
+    const cached = originalCache.get(cacheKey);
+    if (cached) return json({ translation: cached });
+  }
+
+  if (!geminiBudget.take('global')) {
+    return json({ error: 'Translation unavailable' }, 429);
+  }
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return json({ error: 'Translation unavailable' }, 503);
 
   const langName = LANGUAGE_NAMES[targetLanguage];
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! });
-
   try {
+    const ai = new GoogleGenAI({ apiKey });
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash',
-      contents: `Translate the following text to ${langName}. Return ONLY the translated text, nothing else. If the text is already in ${langName}, return it unchanged.\n\n${text}`,
+      contents: `Translate the following text to ${langName}. Return ONLY the translated text, nothing else. If the text is already in ${langName}, return it unchanged.\n\n${source.slice(0, MAX_SOURCE_CHARS)}`,
     });
-    const translation = response.text?.trim() ?? null;
+    const translation = response.text?.trim() || null;
+    if (!translation) return json({ error: 'Translation unavailable' }, 502);
 
-    // Cache the translation in Firestore for future requests
-    if (translation && listingId) {
+    if (field === 'summary') {
       adminDb.collection('listings').doc(listingId).update({
         [`summaryTranslations.${targetLanguage}`]: translation,
-      }).catch(err => console.warn('[/api/translate] Firestore cache write failed:', err));
+      }).catch(err => console.warn('[/api/translate] cache write failed:', err));
+    } else {
+      if (originalCache.size >= ORIGINAL_CACHE_MAX) originalCache.clear();
+      originalCache.set(cacheKey, translation);
     }
-
-    return NextResponse.json({ translation });
+    return json({ translation });
   } catch (err) {
     console.error('[/api/translate] Gemini error:', err);
-    return NextResponse.json({ error: String(err) }, { status: 500 });
+    return json({ error: 'Translation unavailable' }, 502);
   }
 }

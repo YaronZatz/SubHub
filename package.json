@@ -36,7 +36,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "test:security": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test tests/security/unit.test.mjs && firebase emulators:exec --only firestore --project demo-subhub \"node --test --test-concurrency=1 tests/security/http.test.mjs\""
   },
   "engines": {
     "node": "22"

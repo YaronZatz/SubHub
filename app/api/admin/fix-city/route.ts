@@ -1,5 +1,5 @@
 /**
- * GET /api/admin/fix-city
+ * POST /api/admin/fix-city (admin secret required; it writes, so GET is not accepted)
  *
  * One-time batch repair: normalises city names in existing Firestore listings
  * so they match the canonical values used by `fetchListingsByCity`.
@@ -12,6 +12,7 @@
 export const dynamic = 'force-dynamic';
 
 import { NextResponse } from 'next/server';
+import { requireAdmin } from '@/lib/serverSecrets';
 import { adminDb } from '@/lib/firebase-admin';
 
 /** Map every known alias to its canonical city name */
@@ -49,7 +50,10 @@ const CITY_ALIAS_GROUPS: { canonical: string; aliases: string[] }[] = [
   },
 ];
 
-export async function GET() {
+export async function POST(req: Request) {
+  const denied = requireAdmin(req);
+  if (denied) return denied;
+
   const summary: Record<string, number> = {};
   const BATCH_SIZE = 400;
 

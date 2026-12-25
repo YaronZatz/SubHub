@@ -1,10 +1,12 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { translateText } from '@/lib/translationService';
+import { translateListing } from '@/lib/translationService';
 import { inLanguage } from '@/lib/placeNames';
 import { homeCopy } from '@/lib/homeCopy';
 
 interface Props {
+  /** The listing whose original text this is; the server reads the text by this ID. */
+  listingId: string;
   text: string;
   language: string;
 }
@@ -14,7 +16,7 @@ interface Props {
  * anything else is shown only as its translation, never next to the original, so a
  * page never mixes languages. The original stays one tap away via the post link.
  */
-export function TranslatedText({ text, language }: Props) {
+export function TranslatedText({ listingId, text, language }: Props) {
   const copy = homeCopy(language);
   const alreadyInLanguage = inLanguage(text, language);
   const [translation, setTranslation] = useState<string | null>(null);
@@ -28,7 +30,7 @@ export function TranslatedText({ text, language }: Props) {
     }
     let cancelled = false;
     setStatus('loading');
-    translateText(text, language)
+    translateListing(listingId, language, 'original')
       .then((result) => {
         if (cancelled) return;
         const usable = result && result.trim() !== text.trim() && inLanguage(result, language);
@@ -40,7 +42,7 @@ export function TranslatedText({ text, language }: Props) {
         if (!cancelled) setStatus('failed');
       });
     return () => { cancelled = true; };
-  }, [text, language, alreadyInLanguage]);
+  }, [listingId, text, language, alreadyInLanguage]);
 
   if (alreadyInLanguage) {
     return <p className="text-[15px] leading-relaxed text-ink whitespace-pre-wrap">{text}</p>;
