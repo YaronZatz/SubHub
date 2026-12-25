@@ -15,6 +15,7 @@
  * See each stage file under src/stages/ for detailed documentation.
  */
 
+import './globalOptions.js';
 import { initializeApp } from 'firebase-admin/app';
 initializeApp();
 
