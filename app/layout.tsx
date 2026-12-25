@@ -1,4 +1,5 @@
 import React from "react";
+import { allowIndexing } from '@/lib/indexing';
 import type { Metadata } from "next";
 import { Bricolage_Grotesque, IBM_Plex_Sans, IBM_Plex_Sans_Hebrew } from "next/font/google";
 import "./globals.css";
@@ -28,7 +29,8 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: "SubHub · One Map | Zero Noise",
   description: "Find sublets on one map with zero noise.",
-  robots: { index: true, follow: true },
+  // Off until launch (lib/indexing.ts). The X-Robots-Tag header says the same.
+  robots: allowIndexing ? { index: true, follow: true } : { index: false, follow: false },
   metadataBase: getMetadataBase(),
   openGraph: {
     type: 'website',
