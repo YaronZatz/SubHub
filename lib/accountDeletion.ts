@@ -22,6 +22,25 @@ export interface PhotoBucket {
 
 export type AccountDataCounts = Record<string, number>;
 
+/**
+ * A user ID as Firebase Auth issues it: a string of 1 to 128 characters with no
+ * slash and no surrounding spaces. Every query here matches on equality with the ID,
+ * so an empty or blank ID would match records whose owner field is empty. Collected
+ * listings have an empty author_id, which is why deletion never selects by it.
+ */
+export function isValidUid(uid: unknown): uid is string {
+  return typeof uid === 'string' && uid.length > 0 && uid.length <= 128 && uid.trim() === uid && !uid.includes('/');
+}
+
+/** Facebook user IDs in a verified signed_request are strings of digits. */
+export function isFacebookUserId(id: unknown): id is string {
+  return typeof id === 'string' && /^[0-9]{1,32}$/.test(id);
+}
+
+function assertUid(uid: unknown): asserts uid is string {
+  if (!isValidUid(uid)) throw new Error('Refusing to touch account data: invalid user ID');
+}
+
 async function idsWhere(db: Firestore, collection: string, field: string, value: string): Promise<string[]> {
   const snap = await db.collection(collection).where(field, '==', value).select().get();
   return snap.docs.map(d => d.id);
@@ -43,6 +62,7 @@ async function deleteWhere(db: Firestore, collection: string, field: string, val
 
 /** Read only: how much SubHub holds for a user, per collection, plus listing photos when a bucket is given. */
 export async function countAccountData(db: Firestore, uid: string, bucket?: PhotoBucket): Promise<AccountDataCounts> {
+  assertUid(uid);
   const counts: AccountDataCounts = {};
   for (const { collection, field } of USER_DATA) {
     const ids = await idsWhere(db, collection, field, uid);
@@ -60,9 +80,11 @@ export async function countAccountData(db: Firestore, uid: string, bucket?: Phot
  * Deletes everything SubHub stores for a user (not the Auth account): posted
  * listings and, when a bucket is given, their photos; saved listings; alert requests.
  * Photos go first, so a failure leaves the listing in place and the request can be retried.
- * Returns what was removed per collection.
+ * Returns what was removed per collection. Throws before any read or write if the
+ * ID is not a valid user ID (see isValidUid), so nothing is deleted.
  */
 export async function deleteAccountData(db: Firestore, uid: string, bucket?: PhotoBucket): Promise<AccountDataCounts> {
+  assertUid(uid);
   const counts: AccountDataCounts = {};
   const listingIds = await idsWhere(db, 'listings', 'ownerId', uid);
   if (bucket) {
