@@ -31,7 +31,24 @@ export class RateLimiter {
   }
 }
 
-/** Best-effort client address from the proxy headers. */
+/**
+ * The caller's address, as added by Google's infrastructure, never a value the
+ * caller chose.
+ *
+ * - Through App Hosting (thesubhub.net, *.hosted.app) the platform sets
+ *   x-fah-client-ip to the client address.
+ * - Straight to the Cloud Run URL (*.run.app) that header is not set by the
+ *   platform and could be forged, so it is ignored there; Google's front end
+ *   appends the real client address as the LAST X-Forwarded-For entry, and anything
+ *   before it may be forged.
+ *
+ * Callers cannot change the host: Google routes requests by it.
+ */
 export function clientKey(req: Request): string {
-  return req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+  const host = (req.headers.get('host') ?? '').toLowerCase().split(':')[0];
+  const viaRunApp = host.endsWith('.run.app');
+  const fah = req.headers.get('x-fah-client-ip')?.trim();
+  if (fah && !viaRunApp) return fah;
+  const hops = (req.headers.get('x-forwarded-for') ?? '').split(',').map(h => h.trim()).filter(Boolean);
+  return hops[hops.length - 1] ?? 'unknown';
 }

@@ -16,6 +16,7 @@ import { requireAdmin } from '@/lib/serverSecrets';
 import { adminDb } from '@/lib/firebase-admin';
 import { parseTextWithGemini, computeRentTerm } from '@/lib/geminiParser';
 import { geocodeWithFallback } from '@/services/geocodingService';
+import { PRIVATE_COLLECTION } from '@/lib/privateFields';
 
 const CITY_ALIASES: Record<string, string> = {
   'tel aviv-yafo': 'Tel Aviv',
@@ -58,8 +59,10 @@ async function reparseOne(docId: string): Promise<{ id: string; before: Record<s
   if (!snap.exists) throw new Error(`Listing ${docId} not found`);
 
   const data = snap.data() as Record<string, unknown>;
-  const originalText = data.originalText as string | undefined;
-  if (!originalText) throw new Error(`Listing ${docId} has no originalText — cannot reparse`);
+  // Collected posts keep their text in listing_private (server only); posted listings keep it public.
+  const priv = (await adminDb.collection(PRIVATE_COLLECTION).doc(docId).get()).data() ?? {};
+  const originalText = (priv.original_text ?? priv.originalText ?? data.originalText ?? data.original_text) as string | undefined;
+  if (!originalText) throw new Error(`Listing ${docId} has no post text, cannot reparse`);
 
   const before = {
     startDate: data.startDate,

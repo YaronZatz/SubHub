@@ -6,6 +6,8 @@ runConfig:
   cpu: 1
   memoryMiB: 512
   minInstances: 1
+  # Low while the site has not launched; raise before launch (each instance: 1 vCPU, 512 MiB).
+  maxInstances: 3
 
 scripts:
   buildCommand: npm run build
@@ -31,6 +33,18 @@ env:
 
   - variable: NEXT_PUBLIC_APP_URL
     value: "https://web--gen-lang-client-0322888127.us-east4.hosted.app"
+    availability: [BUILD, RUNTIME]
+
+  # Analytics (lib/analytics.ts), web app "web" in project gen-lang-client-0322888127.
+  # Inlined into the client bundle at build time, so BUILD is required. Events are sent
+  # only from production builds and only after the visitor accepts the consent banner.
+  # Local development never sends: .env.local has neither value.
+  - variable: NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID
+    value: G-NC2571758F
+    availability: [BUILD, RUNTIME]
+
+  - variable: NEXT_PUBLIC_FIREBASE_APP_ID
+    value: 1:696327085310:web:769a281de7d56d15b419af
     availability: [BUILD, RUNTIME]
 
   - variable: NEXT_PUBLIC_GOOGLE_MAPS_API_KEY

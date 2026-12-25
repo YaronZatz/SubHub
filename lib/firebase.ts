@@ -12,7 +12,7 @@ import { getStorage, type FirebaseStorage } from "firebase/storage";
  *
  * Source: apphosting.yaml environment variables
  */
-const firebaseConfig = {
+export const firebaseConfig = {
     apiKey: "AIzaSyBO1YsFaPoL30LxrW0nsMYR8h2BKzNKe0s",
     authDomain: "gen-lang-client-0322888127.firebaseapp.com",
     projectId: "gen-lang-client-0322888127",

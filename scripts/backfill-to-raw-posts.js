@@ -62,7 +62,9 @@ for (const doc of snap.docs) {
   if (processed >= limit) break;
 
   const data = doc.data();
-  const text = data.originalText || data.location || '';
+  // Post text is server only (listing_private, lib/privateFields.ts); older listings may still carry it publicly.
+  const priv = (await db.collection('listing_private').doc(doc.id).get()).data() ?? {};
+  const text = priv.original_text || priv.originalText || data.original_text || data.originalText || data.location || '';
   if (!text || text.length < 10) {
     skipped++;
     continue;
@@ -99,15 +101,13 @@ for (const doc of snap.docs) {
   const listingUpdate = {
     pipeline_stage: 'pending_extraction',
     canonical_post_id: doc.id,
-    original_text: text,
     images_cdn: data.images || data.attachmentUrls || [],
-    author_id: data.posterName || data.authorName || '',
     group_name: data.sourceGroupName || null,
     contentHash: textHash,
     // Preserve existing listing fields
     ...Object.fromEntries(
       Object.entries(data).filter(([k]) =>
-        !['pipeline_stage', 'canonical_post_id', 'original_text', 'images_cdn'].includes(k)
+        !['pipeline_stage', 'canonical_post_id', 'original_text', 'originalText', 'phone_numbers', 'author_id', 'posterName', 'authorName', 'images_cdn'].includes(k)
       )
     ),
   };
@@ -122,7 +122,9 @@ for (const doc of snap.docs) {
   try {
     const batch = db.batch();
     batch.set(db.collection('raw_posts').doc(doc.id), rawPost, { merge: true });
-    batch.update(db.collection('listings').doc(doc.id), { pipeline_stage: 'pending_extraction', canonical_post_id: doc.id, original_text: text, images_cdn: listingUpdate.images_cdn });
+    // Text and poster stay server only; the pipeline reads them from listing_private.
+    batch.set(db.collection('listing_private').doc(doc.id), { original_text: text, author_id: data.posterName || priv.author_id || '', phone_numbers: priv.phone_numbers ?? [] }, { merge: true });
+    batch.update(db.collection('listings').doc(doc.id), { pipeline_stage: 'pending_extraction', canonical_post_id: doc.id, images_cdn: listingUpdate.images_cdn });
     await batch.commit();
 
     processed++;

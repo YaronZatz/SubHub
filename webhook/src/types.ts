@@ -36,7 +36,7 @@ export type PinStatus = 'exact' | 'street' | 'approximate' | 'rejected';
 
 export type FilterStatus = 'passed' | 'rejected';
 
-export type RejectedReason = 'no_photos' | 'text_too_short' | 'banned_author' | 'broken_images';
+export type RejectedReason = 'no_photos' | 'text_too_short' | 'banned_author' | 'broken_images' | 'removed_on_request';
 
 // ─── raw_posts ────────────────────────────────────────────────────────────────
 
@@ -89,6 +89,7 @@ export interface Listing {
   canonical_post_id: string;
   pipeline_stage: ListingStage;
   source_url?: string;
+  /** Moved to listing_private (see privateFields.ts); only on listings created before the migration. */
   original_text?: string;
   images_cdn?: string[];   // CDN URLs from Stage 3, uploaded to Storage at Stage 8
 

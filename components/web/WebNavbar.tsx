@@ -13,6 +13,7 @@ import AuthModal from '@/components/shared/AuthModal';
 import MobileTabBar from '@/components/shared/MobileTabBar';
 import PostListingModal from '@/components/PostListingModal';
 import Logo from '@/components/shared/Logo';
+import { isVisibleLanguage } from '@/lib/languages';
 
 // ─── Small pill dropdown (currency / language) ────────────────────────────────
 
@@ -99,7 +100,7 @@ const CURRENCY_OPTIONS: PillOption[] = [
   { value: CurrencyCode.GBP, label: '£ GBP', display: <CurrencyDisplay symbol="£" code="GBP" color="#1F6BB3" /> },
 ];
 
-const LANGUAGE_OPTIONS: PillOption[] = [
+const ALL_LANGUAGE_OPTIONS: PillOption[] = [
   { value: 'en', label: 'EN', display: <><Flag code="us" /> EN</> },
   { value: 'he', label: 'HE', display: <><Flag code="il" /> HE</> },
   { value: 'fr', label: 'FR', display: <><Flag code="fr" /> FR</> },
@@ -111,6 +112,9 @@ const LANGUAGE_OPTIONS: PillOption[] = [
   { value: 'it', label: 'IT', display: <><Flag code="it" /> IT</> },
   { value: 'zh', label: 'ZH', display: <><Flag code="cn" /> ZH</> },
 ];
+
+/** Only the languages in lib/languages.ts are offered. */
+const LANGUAGE_OPTIONS = ALL_LANGUAGE_OPTIONS.filter(o => isVisibleLanguage(o.value));
 
 const LANG_CURRENCY: Record<string, CurrencyCode> = {
   he: CurrencyCode.ILS,
@@ -125,7 +129,7 @@ const LANG_CURRENCY: Record<string, CurrencyCode> = {
   zh: CurrencyCode.USD,
 };
 
-export default function WebNavbar() {
+export default function WebNavbar({ showMobileTabBar = true }: { showMobileTabBar?: boolean } = {}) {
   const { user, logout } = useAuth();
   const { currency, setCurrency } = useCurrency();
   const { language, setLanguage } = useLanguage();
@@ -328,7 +332,7 @@ export default function WebNavbar() {
       </nav>
 
       {/* Mobile bottom tab bar */}
-      {!isOnHome && (
+      {!isOnHome && showMobileTabBar && (
         <MobileTabBar
           variant="fixed"
           onAuthRequired={() => setIsAuthModalOpen(true)}
