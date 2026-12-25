@@ -39,7 +39,8 @@
     "start": "next start",
     "test:rules": "firebase emulators:exec --only firestore --project demo-subhub \"node --experimental-strip-types --no-warnings=ExperimentalWarning --import ./tests/firestore-rules/hooks.mjs tests/firestore-rules/rules.test.mjs\"",
     "delete-user-data": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/delete-user-data.mjs",
-    "migrate-private-fields": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/migrate-private-fields.mjs"
+    "migrate-private-fields": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/migrate-private-fields.mjs",
+    "test:security": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test tests/security/unit.test.mjs && firebase emulators:exec --only firestore --project demo-subhub \"node --test --test-concurrency=1 tests/security/http.test.mjs\""
   },
   "engines": {
     "node": "22"

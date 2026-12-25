@@ -12,6 +12,7 @@
 export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
+import { requireAdmin } from '@/lib/serverSecrets';
 import { adminDb } from '@/lib/firebase-admin';
 
 interface DocMeta {
@@ -94,7 +95,10 @@ async function findDuplicateGroups(): Promise<{ groups: DocMeta[][], totalDocs: 
 }
 
 /** GET — dry run: returns duplicate groups */
-export async function GET(_req: NextRequest) {
+export async function GET(req: NextRequest) {
+  const denied = requireAdmin(req);
+  if (denied) return denied;
+
   try {
     const { groups, totalDocs } = await findDuplicateGroups();
 
@@ -123,7 +127,10 @@ export async function GET(_req: NextRequest) {
 }
 
 /** POST — actually delete inferior duplicates */
-export async function POST(_req: NextRequest) {
+export async function POST(req: NextRequest) {
+  const denied = requireAdmin(req);
+  if (denied) return denied;
+
   try {
     const { groups, totalDocs } = await findDuplicateGroups();
 

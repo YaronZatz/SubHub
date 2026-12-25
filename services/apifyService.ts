@@ -102,6 +102,11 @@ export async function startApifyRun(
           status: '{{resource.status}}',
         }),
         shouldInterpolateStrings: true,
+        // The webhook route refuses calls without this header (lib/serverSecrets.ts).
+        // Sent only to our own webhook path, and only when the secret is configured.
+        ...(process.env.APIFY_WEBHOOK_SECRET && options.webhookUrl.endsWith('/api/webhook/apify')
+          ? { headersTemplate: JSON.stringify({ 'X-Webhook-Secret': process.env.APIFY_WEBHOOK_SECRET }) }
+          : {}),
       } satisfies WebhookUpdateData,
     ];
   }

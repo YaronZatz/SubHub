@@ -10,9 +10,13 @@
 export const dynamic = 'force-dynamic';
 
 import { NextResponse } from 'next/server';
+import { requireAdmin } from '@/lib/serverSecrets';
 import { adminDb } from '@/lib/firebase-admin';
 
-export async function POST() {
+export async function POST(req: Request) {
+  const denied = requireAdmin(req);
+  if (denied) return denied;
+
   try {
     const results = await Promise.all(
       ['Available', 'AVAILABLE'].map(val =>

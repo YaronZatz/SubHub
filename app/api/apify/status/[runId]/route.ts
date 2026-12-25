@@ -1,11 +1,15 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
+import { requireAdmin } from '@/lib/serverSecrets';
 import { getRunStatus, fetchDatasetItems } from '@/services/apifyService';
 
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ runId: string }> }
 ) {
+  const denied = requireAdmin(req);
+  if (denied) return denied;
+
   try {
     const { runId } = await params;
     if (!runId) {
