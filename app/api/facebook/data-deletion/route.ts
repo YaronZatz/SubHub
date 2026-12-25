@@ -48,15 +48,17 @@ async function deleteUserData(facebookUserId: string, confirmationCode: string) 
     }
 
     if (firebaseUid) {
-      // Delete user's listings from Firestore
+      // Delete the user's listings and any server-only copy of their post data
+      // (listing_private/{id}, same ID). Batches stay under Firestore's 500-write limit.
       const snap = await adminDb
-        .collection('sublets')
+        .collection('listings')
         .where('ownerId', '==', firebaseUid)
         .get();
 
-      if (!snap.empty) {
+      const refs = snap.docs.flatMap(doc => [doc.ref, adminDb.collection('listing_private').doc(doc.id)]);
+      for (let i = 0; i < refs.length; i += 400) {
         const batch = adminDb.batch();
-        snap.docs.forEach(doc => batch.delete(doc.ref));
+        refs.slice(i, i + 400).forEach(ref => batch.delete(ref));
         await batch.commit();
       }
 

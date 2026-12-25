@@ -182,3 +182,45 @@ test('apphosting.yaml does not reference the new secrets (deploying before they 
   const y = src('apphosting.yaml');
   assert.doesNotMatch(y, /ADMIN_API_SECRET|APIFY_WEBHOOK_SECRET/);
 });
+
+// ─── Pre-launch: indexing switch, search, deletion, instance cap ────────────
+
+test('noindex header on every response unless ALLOW_INDEXING=true; hosted.app always noindex', async () => {
+  const config = (await import('../../next.config.mjs')).default;
+  const saved = process.env.ALLOW_INDEXING;
+  try {
+    delete process.env.ALLOW_INDEXING;
+    let rules = await config.headers();
+    assert.ok(rules.some(r => r.source === '/:path*' && !r.has && r.headers.some(h => h.key === 'X-Robots-Tag' && /noindex/.test(h.value))), 'site-wide noindex by default');
+    process.env.ALLOW_INDEXING = 'yes';
+    rules = await config.headers();
+    assert.ok(rules.some(r => !r.has), 'anything but "true" keeps noindex');
+    process.env.ALLOW_INDEXING = 'true';
+    rules = await config.headers();
+    assert.equal(rules.length, 1, 'with indexing allowed only the hosted.app rule remains');
+    assert.equal(rules[0].has[0].type, 'host');
+    assert.ok(new RegExp(`^${rules[0].has[0].value}$`).test('web--gen-lang-client-0322888127.us-east4.hosted.app'));
+    assert.ok(!new RegExp(`^${rules[0].has[0].value}$`).test('thesubhub.net'));
+  } finally {
+    if (saved === undefined) delete process.env.ALLOW_INDEXING; else process.env.ALLOW_INDEXING = saved;
+  }
+  assert.match(src('app/layout.tsx'), /robots: allowIndexing \? \{ index: true, follow: true \} : \{ index: false, follow: false \}/);
+  assert.match(src('app/robots.ts'), /allow: '\/'/);
+  assert.doesNotMatch(src('app/robots.ts'), /disallow/i, 'crawling stays allowed so the noindex is seen');
+});
+
+test('search also matches the summary and titles', () => {
+  assert.match(src('lib/searchMatch.ts'), /s\.ai_summary, \.\.\.titles/);
+  assert.match(src('lib/searchMatch.ts'), /Object\.values\(s\.titles_by_lang \?\? \{\}\)/);
+});
+
+test('account deletion removes the listings and their server-only copies', () => {
+  const s = src('app/api/facebook/data-deletion/route.ts');
+  assert.doesNotMatch(s, /collection\('sublets'\)/);
+  assert.match(s, /collection\('listings'\)\s*\.where\('ownerId', '==', firebaseUid\)/);
+  assert.match(s, /collection\('listing_private'\)\.doc\(doc\.id\)/);
+});
+
+test('App Hosting is capped at 3 instances before launch', () => {
+  assert.match(src('apphosting.yaml'), /^\s+maxInstances: 3$/m);
+});
