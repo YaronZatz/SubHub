@@ -1,5 +1,5 @@
 /**
- * POST /api/admin/ingest
+ * POST /api/admin/ingest (admin secret required: Authorization: Bearer <ADMIN_API_SECRET>)
  *
  * Manual test/admin endpoint to push one or more posts through the full
  * ingestion pipeline (Gemini parse → Nominatim geocode → Firestore write)
@@ -19,16 +19,14 @@
 export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
+import { requireAdmin } from '@/lib/serverSecrets';
 
-// Reuse the core webhook handler logic by importing the POST handler and
-// forwarding a synthetic request.  Instead of duplicating all that code,
-// we just build the same JSON body shape the webhook expects.
-import { POST as webhookPost } from '@/app/api/webhook/apify/route';
+import { writeRawPosts, mapDatasetItemToPayload, type ApifyPayload } from '@/lib/rawPostIngest';
 
 export async function POST(req: NextRequest) {
-  // Basic auth guard: require the same ADMIN_SDK_CONFIG secret to be present
-  // (if the server can initialise firebase-admin it's trusted infrastructure).
-  // You can add a Bearer token check here if you expose this publicly.
+  const denied = requireAdmin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
 
@@ -40,13 +38,8 @@ export async function POST(req: NextRequest) {
       const raw = body.datasetId
         ? await fetchDatasetItemsByDatasetId(body.datasetId)
         : await fetchDatasetItems(body.runId);
-      const syntheticBody = JSON.stringify(raw);
-      const syntheticReq = new NextRequest(req.url, {
-        method: 'POST',
-        body: syntheticBody,
-        headers: { 'content-type': 'application/json' },
-      });
-      return webhookPost(syntheticReq);
+      const result = await writeRawPosts(raw.map(mapDatasetItemToPayload), '[admin/ingest]');
+      return NextResponse.json({ processed: raw.length, ...result });
     }
 
     // Accept { items: [...] } or a single item at the top level
@@ -58,21 +51,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Provide { text } or { items: [{text}] } or { datasetId } or { runId }' }, { status: 400 });
     }
 
-    // Build a payload array matching what mapDatasetItemToPayload expects
-    const syntheticBody = JSON.stringify(items.map((item, i) => ({
+    const payloads: ApifyPayload[] = items.map((item, i) => ({
       postID: `manual_${Date.now()}_${i}`,
       postUrl: item.postUrl || `https://facebook.com/manual/${Date.now()}_${i}`,
       postText: item.postText,
       posterName: item.posterName,
-    })));
-
-    const syntheticReq = new NextRequest(req.url, {
-      method: 'POST',
-      body: syntheticBody,
-      headers: { 'content-type': 'application/json' },
-    });
-
-    return webhookPost(syntheticReq);
+    }));
+    const result = await writeRawPosts(payloads, '[admin/ingest]');
+    return NextResponse.json({ processed: payloads.length, ...result });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : String(err) },

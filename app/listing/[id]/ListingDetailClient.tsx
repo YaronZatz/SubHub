@@ -21,7 +21,7 @@ import { inLanguage } from '@/lib/placeNames';
 import EditListingModal from '@/components/EditListingModal';
 import ListingActionMenu from '@/components/ListingActionMenu';
 import { TranslatedText } from '@/components/TranslatedText';
-import { translateText } from '@/lib/translationService';
+import { translateListing } from '@/lib/translationService';
 import { formatPrice, formatDate } from '@/utils/formatters';
 import { getActiveAmenities } from '@/utils/amenityHelpers';
 import { Sublet, ListingStatus, CurrencyCode } from '@/types';
@@ -189,7 +189,7 @@ export default function ListingDetailClient({
     // For English, fall back to raw ai_summary (which is always English for new listings)
     if (lang === 'en') { setTranslatedSummary(null); return; }
     setSummaryTranslating(true);
-    translateText(summary, lang, sublet.id)
+    translateListing(sublet.id, lang, 'summary')
       .then(result => setTranslatedSummary(result && result.trim() !== summary.trim() ? result : null))
       .catch(() => setTranslatedSummary(null))
       .finally(() => setSummaryTranslating(false));
@@ -479,7 +479,7 @@ export default function ListingDetailClient({
                       </summary>
                       <div className="flex flex-col gap-3 border-t border-line px-4 py-4">
                         <div>
-                          <TranslatedText text={sublet.originalText} language={lang} />
+                          <TranslatedText listingId={sublet.id} text={sublet.originalText} language={lang} />
                         </div>
                         {sublet.sourceUrl && (
                           <a href={sublet.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 self-start text-sm font-semibold text-brand-700 hover:underline">

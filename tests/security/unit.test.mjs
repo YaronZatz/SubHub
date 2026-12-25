@@ -1,0 +1,184 @@
+/**
+ * Endpoint protection: unit tests for the shared-secret guard and the rate limiter,
+ * plus source checks over every route under app/api.
+ *
+ * Run: npm run test:security   (or node --experimental-strip-types tests/security/unit.test.mjs)
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { checkSecret, requireAdmin, requireWebhookSecret, MIN_SECRET_LENGTH } from '../../lib/serverSecrets.ts';
+import { RateLimiter } from '../../lib/rateLimit.ts';
+
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const GOOD = 'a'.repeat(MIN_SECRET_LENGTH) + '-test-secret';
+const quiet = () => { const w = console.warn; console.warn = () => {}; return () => { console.warn = w; }; };
+
+function withEnv(vars, fn) {
+  const saved = {};
+  for (const k of Object.keys(vars)) { saved[k] = process.env[k]; if (vars[k] === undefined) delete process.env[k]; else process.env[k] = vars[k]; }
+  const restore = quiet();
+  try { return fn(); } finally {
+    restore();
+    for (const k of Object.keys(saved)) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+  }
+}
+const req = (headers = {}) => new Request('https://example.test/api/admin/x', { method: 'POST', headers });
+
+// ─── checkSecret ────────────────────────────────────────────────────────────
+
+test('secret not configured: every request is refused, even one that sends a value', () => {
+  assert.deepEqual(checkSecret(GOOD, undefined), { ok: false, reason: 'not_configured' });
+  assert.deepEqual(checkSecret('', ''), { ok: false, reason: 'not_configured' });
+  assert.deepEqual(checkSecret('short', 'short'), { ok: false, reason: 'not_configured' }, 'a too-short secret counts as not configured');
+});
+
+test('no secret sent, or the wrong one: refused; the right one: allowed', () => {
+  assert.deepEqual(checkSecret(null, GOOD), { ok: false, reason: 'missing' });
+  assert.deepEqual(checkSecret('', GOOD), { ok: false, reason: 'missing' });
+  assert.deepEqual(checkSecret(GOOD + 'x', GOOD), { ok: false, reason: 'wrong' });
+  assert.deepEqual(checkSecret(GOOD.slice(1), GOOD), { ok: false, reason: 'wrong' });
+  assert.deepEqual(checkSecret(GOOD, GOOD), { ok: true });
+});
+
+// ─── requireAdmin / requireWebhookSecret ───────────────────────────────────
+
+test('requireAdmin: not configured, missing, wrong, wrong scheme are 401; right Bearer passes', async () => {
+  for (const [env, headers] of [
+    [{ ADMIN_API_SECRET: undefined }, { authorization: `Bearer ${GOOD}` }],
+    [{ ADMIN_API_SECRET: GOOD }, {}],
+    [{ ADMIN_API_SECRET: GOOD }, { authorization: 'Bearer nope' }],
+    [{ ADMIN_API_SECRET: GOOD }, { authorization: GOOD }],
+    [{ ADMIN_API_SECRET: GOOD }, { 'x-webhook-secret': GOOD }],
+  ]) {
+    const res = withEnv(env, () => requireAdmin(req(headers)));
+    assert.ok(res instanceof Response, JSON.stringify(headers));
+    assert.equal(res.status, 401);
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await res.json(), { error: 'Unauthorized' });
+  }
+  assert.equal(withEnv({ ADMIN_API_SECRET: GOOD }, () => requireAdmin(req({ authorization: `Bearer ${GOOD}` }))), null);
+});
+
+test('requireWebhookSecret: not configured, missing, wrong are 401; the admin secret does not open it', () => {
+  const cases = [
+    [{ APIFY_WEBHOOK_SECRET: undefined, ADMIN_API_SECRET: GOOD }, { 'x-webhook-secret': GOOD }],
+    [{ APIFY_WEBHOOK_SECRET: GOOD }, {}],
+    [{ APIFY_WEBHOOK_SECRET: GOOD }, { 'x-webhook-secret': 'nope' }],
+    [{ APIFY_WEBHOOK_SECRET: GOOD + 'w', ADMIN_API_SECRET: GOOD }, { authorization: `Bearer ${GOOD}` }],
+  ];
+  for (const [env, headers] of cases) {
+    assert.equal(withEnv(env, () => requireWebhookSecret(req(headers)))?.status, 401, JSON.stringify(headers));
+  }
+  assert.equal(withEnv({ APIFY_WEBHOOK_SECRET: GOOD }, () => requireWebhookSecret(req({ 'x-webhook-secret': GOOD }))), null);
+});
+
+test('denials never log the value that was sent', () => {
+  const logged = [];
+  const w = console.warn; console.warn = (...a) => logged.push(a.join(' '));
+  try {
+    process.env.ADMIN_API_SECRET = GOOD;
+    requireAdmin(req({ authorization: 'Bearer THIS-VALUE-MUST-NOT-APPEAR' }));
+  } finally { console.warn = w; delete process.env.ADMIN_API_SECRET; }
+  assert.equal(logged.length, 1);
+  assert.ok(!logged[0].includes('THIS-VALUE-MUST-NOT-APPEAR'));
+  assert.ok(!logged[0].includes(GOOD));
+});
+
+// ─── RateLimiter ────────────────────────────────────────────────────────────
+
+test('rate limiter: allows the limit, refuses the next, resets after the window', () => {
+  const rl = new RateLimiter(3, 1000);
+  assert.deepEqual([0, 1, 2, 3].map(() => rl.take('ip', 0)), [true, true, true, false]);
+  assert.equal(rl.take('other', 0), true, 'keys are independent');
+  assert.equal(rl.take('ip', 1000), true, 'new window');
+});
+
+// ─── Source checks over every route ─────────────────────────────────────────
+
+function routes(dir = join(ROOT, 'app', 'api')) {
+  return readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) return routes(p);
+    return name === 'route.ts' ? [relative(ROOT, p).replaceAll('\\', '/')] : [];
+  });
+}
+const src = (f) => readFileSync(join(ROOT, f), 'utf8');
+const HANDLER = /export async function (GET|POST|PUT|PATCH|DELETE)\(([\s\S]*?)\)[^{]*\{\s*([^\n]*)\n\s*([^\n]*)/g;
+
+test('/api/admin/debug is gone', () => {
+  assert.equal(existsSync(join(ROOT, 'app/api/admin/debug/route.ts')), false);
+});
+
+test('every handler under /api/admin and /api/apify checks the admin secret first', () => {
+  const guarded = routes().filter((f) => f.startsWith('app/api/admin/') || f.startsWith('app/api/apify/'));
+  assert.ok(guarded.length >= 9, `found ${guarded.length} routes`);
+  for (const f of guarded) {
+    const handlers = [...src(f).matchAll(HANDLER)];
+    assert.ok(handlers.length > 0, `${f}: no handler found`);
+    for (const [, method, params, first, second] of handlers) {
+      const reqName = params.trim().split(/[:,]/)[0].trim();
+      assert.equal(first.trim(), `const denied = requireAdmin(${reqName});`, `${f} ${method}: first statement`);
+      assert.equal(second.trim(), 'if (denied) return denied;', `${f} ${method}: second statement`);
+    }
+  }
+});
+
+test('no GET handler under /api/admin or /api/apify writes data', () => {
+  for (const f of routes().filter((f) => f.startsWith('app/api/admin/') || f.startsWith('app/api/apify/'))) {
+    const s = src(f);
+    if (!/export async function GET\(/.test(s)) continue;
+    // A route that exports GET must not write anywhere in the file, except dedup,
+    // whose writes are in POST only (checked below).
+    if (f === 'app/api/admin/dedup/route.ts') {
+      const get = s.slice(s.indexOf('export async function GET('), s.indexOf('export async function POST('));
+      assert.doesNotMatch(get, /\.(set|update|delete|add)\(|batch\(/, `${f} GET writes`);
+      assert.match(get, /findDuplicateGroups\(\)/);
+      continue;
+    }
+    assert.doesNotMatch(s, /\.(set|update|delete|add)\(|batch\(|writeRawPosts/, `${f} has a GET and writes`);
+  }
+  assert.doesNotMatch(src('app/api/admin/fix-city/route.ts'), /export async function GET/);
+});
+
+test('Apify webhook: secret checked before the body is read, raw items refused', () => {
+  const s = src('app/api/webhook/apify/route.ts');
+  const guard = s.indexOf('const denied = requireWebhookSecret(req);');
+  assert.ok(guard > 0, 'guard present');
+  assert.ok(guard < s.indexOf('await req.text()'), 'guard before reading the body');
+  assert.doesNotMatch(s, /Array\.isArray\(parsed\)/, 'no direct raw-items path');
+  assert.match(s, /Unsupported payload/);
+});
+
+test('raw_posts are written only by the webhook and admin ingest', () => {
+  const writers = routes().filter((f) => /writeRawPosts|collection\('raw_posts'\)\.doc\([^)]*\)\.set/.test(src(f)));
+  assert.deepEqual(writers.sort(), ['app/api/admin/ingest/route.ts', 'app/api/webhook/apify/route.ts']);
+});
+
+test('translate takes a listing ID, never caller text, and is rate limited', () => {
+  const s = src('app/api/translate/route.ts');
+  assert.doesNotMatch(s, /body\.text|\{ text[,}]/, 'must not read text from the request');
+  assert.match(s, /LISTING_ID\.test\(listingId\)/);
+  assert.match(s, /perClient\.take\(/);
+  assert.match(s, /geminiBudget\.take\(/);
+  const read = s.indexOf(".doc(listingId).get()");
+  assert.ok(read > 0 && read < s.indexOf('generateContent'), 'listing read before any Gemini call');
+  // Only summary translations are stored; original-text translations stay in memory.
+  assert.equal((s.match(/\.update\(/g) ?? []).length, 1);
+  assert.match(s, /summaryTranslations\.\$\{targetLanguage\}/);
+});
+
+test('paste extraction server action verifies the ID token before calling Gemini', () => {
+  const s = src('actions/extractListingPost.ts');
+  const verify = s.indexOf('adminAuth.verifyIdToken(idToken)');
+  assert.ok(verify > 0 && verify < s.indexOf('generateContent'));
+  assert.match(s, /perUser\.take\(uid\)/);
+  assert.match(s, /MAX_POST_CHARS/);
+});
+
+test('apphosting.yaml does not reference the new secrets (deploying before they exist is safe)', () => {
+  const y = src('apphosting.yaml');
+  assert.doesNotMatch(y, /ADMIN_API_SECRET|APIFY_WEBHOOK_SECRET/);
+});

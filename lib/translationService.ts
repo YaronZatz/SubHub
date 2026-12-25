@@ -11,18 +11,22 @@ const LANGUAGE_NAMES: Record<string, string> = {
   zh: 'Chinese',
 };
 
-export async function translateText(
-  text: string,
+/**
+ * Translation of one of a listing's public texts, by listing ID. The server reads the
+ * text from the listing itself (see app/api/translate/route.ts); null when unavailable.
+ */
+export async function translateListing(
+  listingId: string,
   targetLanguage: string,
-  listingId?: string,
+  field: 'summary' | 'original' = 'summary',
 ): Promise<string | null> {
-  if (!text) return null;
+  if (!listingId) return null;
 
   try {
     const response = await fetch('/api/translate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: text.slice(0, 1000), targetLanguage, listingId }),
+      body: JSON.stringify({ listingId, targetLanguage, field }),
     });
     if (!response.ok) return null;
     const data = await response.json();

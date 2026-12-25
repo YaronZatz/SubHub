@@ -474,7 +474,7 @@ const SubletDetailPage: React.FC<SubletDetailPageProps> = ({
 
             <div className="space-y-6">
               <h3 className="text-lg font-bold text-slate-900">{t.description}</h3>
-              <TranslatedText text={sublet.originalText} language={language} />
+              <TranslatedText listingId={sublet.id} text={sublet.originalText} language={language} />
             </div>
 
             {/* Location Map */}
