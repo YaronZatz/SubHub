@@ -60,6 +60,26 @@ async function deleteWhere(db: Firestore, collection: string, field: string, val
   }
 }
 
+/** A Firestore document ID: a non-empty string of at most 1,500 bytes with no slash, not "." or "..". */
+export function isValidDocId(id: unknown): id is string {
+  return typeof id === 'string' && id.length > 0 && Buffer.byteLength(id) <= 1500
+    && !id.includes('/') && id !== '.' && id !== '..' && !/^__.*__$/.test(id);
+}
+
+/**
+ * Deletes one posted listing for good: its photos in Storage, its server-only copy
+ * (listing_private/{id}), other users' saved entries for it (so their saved count
+ * stays right) and the listing itself. The listing goes last, so a failure part way
+ * leaves it in place and the delete can be retried. Keeps no record.
+ */
+export async function deleteListing(db: Firestore, listingId: string, bucket?: PhotoBucket): Promise<void> {
+  if (!isValidDocId(listingId)) throw new Error('Refusing to delete: invalid listing ID');
+  if (bucket) await bucket.deleteFiles({ prefix: listingPhotoPrefix(listingId) });
+  await db.collection('listing_private').doc(listingId).delete();
+  await deleteWhere(db, 'saved_listings', 'listingId', listingId);
+  await db.collection('listings').doc(listingId).delete();
+}
+
 /** Read only: how much SubHub holds for a user, per collection, plus listing photos when a bucket is given. */
 export async function countAccountData(db: Firestore, uid: string, bucket?: PhotoBucket): Promise<AccountDataCounts> {
   assertUid(uid);

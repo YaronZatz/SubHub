@@ -5,7 +5,10 @@
  *   active  → paused | filled | deleted
  *   paused  → active | filled | deleted
  *   filled  → deleted
- *   deleted → (final — 409)
+ *
+ * "deleted" really deletes: the listing, its server-only copy and its photos
+ * (lib/accountDeletion.ts deleteListing). Nothing is kept. Listings that an older
+ * version only marked deleted can be deleted again, which removes them for good.
  *
  * Scraped listings (Taken / expired) cannot be changed — 400.
  * Auth-protected via Firebase ID token. Only the original owner may change status.
@@ -13,7 +16,8 @@
 export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
-import { adminDb, adminAuth } from '@/lib/firebase-admin';
+import { adminDb, adminAuth, adminStorage } from '@/lib/firebase-admin';
+import { deleteListing } from '@/lib/accountDeletion';
 import { FieldValue } from 'firebase-admin/firestore';
 
 type AllowedStatus = 'active' | 'paused' | 'filled' | 'deleted';
@@ -24,7 +28,7 @@ const SCRAPED_STATUSES = new Set(['Taken', 'TAKEN', 'expired', 'Expired', 'EXPIR
 
 /** Returns true when the transition is legal */
 function isLegalTransition(from: string, to: AllowedStatus): boolean {
-  if (from === 'deleted') return false;               // final state
+  if (from === 'deleted') return to === 'deleted';    // only a real delete of a listing marked deleted
   if (from === 'filled') return to === 'deleted';     // can only delete a filled listing
   // active / paused can go anywhere
   return true;
@@ -73,13 +77,20 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
 
     // 6. Deleted is final
-    if (currentStatus === 'deleted') {
+    if (currentStatus === 'deleted' && newStatus !== 'deleted') {
       return NextResponse.json({ error: 'Listing is already deleted' }, { status: 409 });
     }
 
     // 7. Transition guard
     if (!isLegalTransition(currentStatus, newStatus)) {
       return NextResponse.json({ error: `Cannot transition from '${currentStatus}' to '${newStatus}'` }, { status: 400 });
+    }
+
+    // 8a. Delete for good: photos, server-only copy, then the listing
+    if (newStatus === 'deleted') {
+      await deleteListing(adminDb, id, adminStorage.bucket());
+      console.log(`[PATCH /api/listings/[id]/status] listing ${id} deleted by its owner`);
+      return NextResponse.json({ id, status: 'deleted' }, { status: 200 });
     }
 
     // 8. Build the update payload
@@ -90,13 +101,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (newStatus === 'paused')  { update.paused_at  = now; }
     if (newStatus === 'active')  { update.paused_at  = FieldValue.delete(); }
     if (newStatus === 'filled')  { update.filled_at  = now; }
-    if (newStatus === 'deleted') { update.deleted_at = now; }
 
     await docRef.update(update);
 
     // TODO: When the messages system is built, notify conversations tied to this
-    // listing when status becomes 'filled' or 'deleted'. The conversation view
-    // should render a "no longer available" placeholder for these listings.
+    // listing when it is filled or deleted. A deleted listing no longer exists, so
+    // the conversation view should render a "no longer available" placeholder.
 
     return NextResponse.json({ id, status: newStatus }, { status: 200 });
   } catch (err) {

@@ -291,6 +291,39 @@ test('account deletion selects by the owner user ID only, never by author_id', a
   assert.match(src('app/api/facebook/data-deletion/route.ts'), /deleteAccountData\(adminDb, firebaseUid/);
 });
 
+test('an owner deleting a listing deletes its photos, private copy, saved entries and the listing, in that order', async () => {
+  const { deleteListing } = await import('../../lib/accountDeletion.ts');
+  const seedL = () => ({
+    listings: { mine: { ownerId: 'owner-1', status: 'active' }, other: { ownerId: 'owner-1' } },
+    listing_private: { mine: {}, other: {} },
+    saved_listings: { 'u2_mine': { userId: 'u2', listingId: 'mine' }, 'u3_mine': { userId: 'u3', listingId: 'mine' }, 'u2_other': { userId: 'u2', listingId: 'other' } },
+  });
+  const { db, log, store } = fakeDb(seedL());
+  const order = [];
+  const bucket = { async getFiles() { return [[]]; }, async deleteFiles(o) { order.push(`photos ${o.prefix}`); } };
+  const origDelete = log.deleted.push.bind(log.deleted);
+  log.deleted.push = x => { order.push(x); return origDelete(x); };
+  await deleteListing(db, 'mine', bucket);
+  assert.deepEqual(order, ['photos listings/mine/', 'listing_private/mine', 'saved_listings/u2_mine', 'saved_listings/u3_mine', 'listings/mine']);
+  assert.deepEqual([...store.get('listings').keys()], ['other']);
+  assert.deepEqual([...store.get('listing_private').keys()], ['other']);
+  assert.deepEqual([...store.get('saved_listings').keys()], ['u2_other']);
+
+  for (const bad of ['', '.', '..', 'a/b', '__x__', null, undefined, 7, {}]) {
+    const f = fakeDb(seedL()); const calls = [];
+    await assert.rejects(deleteListing(f.db, bad, { async deleteFiles() { calls.push(1); } }), /invalid listing ID/, JSON.stringify(bad));
+    assert.deepEqual([f.log.where.length, f.log.reads, f.log.deleted.length, calls.length], [0, 0, 0, 0]);
+  }
+});
+
+test('the status route deletes for good instead of marking deleted, and keeps no record', () => {
+  const r = src('app/api/listings/[id]/status/route.ts');
+  assert.match(r, /if \(newStatus === 'deleted'\) \{\s*await deleteListing\(adminDb, id, adminStorage\.bucket\(\)\);/);
+  assert.doesNotMatch(r, /deleted_at/);
+  assert.ok(r.indexOf("data.ownerId !== uid") < r.indexOf('await deleteListing('), 'ownership is checked before deleting');
+  assert.doesNotMatch(src('lib/accountDeletion.ts'), /deleted_listings|tombstone/);
+});
+
 test('Facebook deletion callback accepts only digit user IDs from the signed request', async () => {
   const { isFacebookUserId } = await import('../../lib/accountDeletion.ts');
   for (const ok of ['1', '10223344556677889']) assert.equal(isFacebookUserId(ok), true);
