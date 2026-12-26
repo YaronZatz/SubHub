@@ -10,6 +10,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { adminDb, adminAuth, adminStorage } from '@/lib/firebase-admin';
+import { ownerFields } from '@/lib/ownerListing';
 
 async function uploadBase64Images(base64Images: string[], listingId: string, startIndex: number): Promise<string[]> {
   const bucket = adminStorage.bucket();
@@ -63,11 +64,12 @@ async function handleUpdate(req: NextRequest, id: string): Promise<NextResponse>
       return NextResponse.json({ error: 'Cannot edit a filled or deleted listing' }, { status: 409 });
     }
 
-    const { id: _id, images, ...data } = await req.json();
+    const body = await req.json();
+    const images: string[] = Array.isArray(body?.images) ? body.images : [];
 
     // Separate existing URLs from new base64 images
-    const existingUrls: string[] = (images ?? []).filter((img: string) => img.startsWith('http'));
-    const newBase64: string[] = (images ?? []).filter((img: string) => !img.startsWith('http'));
+    const existingUrls: string[] = images.filter((img: string) => img.startsWith('http'));
+    const newBase64: string[] = images.filter((img: string) => !img.startsWith('http'));
 
     const uploadedUrls = newBase64.length
       ? await uploadBase64Images(newBase64, id, existingUrls.length)
@@ -75,8 +77,10 @@ async function handleUpdate(req: NextRequest, id: string): Promise<NextResponse>
 
     const finalImages = [...existingUrls, ...uploadedUrls];
 
+    // Only the fields an owner may change (lib/ownerListing.ts): never ownerId,
+    // status (see /status), pipeline fields or anything private.
     await docRef.update({
-      ...data,
+      ...ownerFields(body),
       images: finalImages,
       photoCount: finalImages.length,
       updatedAt: Date.now(),

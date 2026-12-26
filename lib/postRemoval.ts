@@ -55,10 +55,12 @@ export async function findPostRecords(
   const geocoding: string[] = [];
   let photos = 0;
   for (const id of listings) {
-    const listing = (await db.doc(`listings/${id}`).get()).data() ?? {};
+    // Post IDs are private (lib/listingFields.ts): read the listing with its private record.
+    const priv = await db.doc(`${PRIVATE_COLLECTION}/${id}`).get();
+    const listing = { ...((await db.doc(`listings/${id}`).get()).data() ?? {}), ...(priv.data() ?? {}) };
     for (const f of ['source_url', 'sourceUrl']) if (typeof listing[f] === 'string') urls.push(listing[f]);
-    for (const f of ['canonical_post_id', 'postID']) if (typeof listing[f] === 'string') postIds.push(listing[f]);
-    if ((await db.doc(`${PRIVATE_COLLECTION}/${id}`).get()).exists) privates.push(id);
+    for (const f of ['canonical_post_id', 'postID', 'id']) if (typeof listing[f] === 'string') postIds.push(listing[f]);
+    if (priv.exists) privates.push(id);
 
     const linked = await db.collection('listing_sources').where('listing_id', '==', id).get();
     for (const d of linked.docs) {

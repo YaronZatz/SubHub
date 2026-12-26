@@ -16,11 +16,48 @@ export const listingPhotoPrefix = (listingId: string) => `listings/${listingId}/
 
 /** The part of a Storage bucket this module uses (firebase-admin's Bucket satisfies it). */
 export interface PhotoBucket {
+  name?: string;
   getFiles(options: { prefix: string }): Promise<[unknown[], ...unknown[]]>;
   deleteFiles(options: { prefix: string }): Promise<unknown>;
 }
 
 export type AccountDataCounts = Record<string, number>;
+
+/** The object path of a link into `bucketName`, for both public and Firebase download links. */
+function storagePath(url: unknown, bucketName: string): string | null {
+  if (typeof url !== 'string') return null;
+  try {
+    const u = new URL(url);
+    if (u.hostname === 'storage.googleapis.com') {
+      const [b, ...rest] = u.pathname.slice(1).split('/');
+      return b === bucketName ? decodeURIComponent(rest.join('/')) : null;
+    }
+    if (u.hostname === 'firebasestorage.googleapis.com') {
+      const m = u.pathname.match(/^\/v0\/b\/([^/]+)\/o\/(.+)$/);
+      return m && decodeURIComponent(m[1]) === bucketName ? decodeURIComponent(m[2]) : null;
+    }
+  } catch { /* not a link */ }
+  return null;
+}
+
+/**
+ * Storage folders holding a listing's photos: listings/{id}/, plus the folder its
+ * image links point to in our bucket. Older posted listings stored photos under
+ * listings/user_<uid>_<time>/ rather than their ID. Only one-level folders under
+ * listings/ are ever returned.
+ */
+export function photoFolders(listingId: string, images: unknown, bucketName?: string): string[] {
+  const folders = new Set([listingPhotoPrefix(listingId)]);
+  if (bucketName && Array.isArray(images)) {
+    for (const url of images) {
+      const path = storagePath(url, bucketName);
+      if (!path?.startsWith('listings/')) continue;
+      const dir = path.slice(0, path.lastIndexOf('/') + 1);
+      if (dir.split('/').length === 3 && dir !== 'listings//') folders.add(dir);
+    }
+  }
+  return [...folders];
+}
 
 /**
  * A user ID as Firebase Auth issues it: a string of 1 to 128 characters with no
@@ -74,7 +111,10 @@ export function isValidDocId(id: unknown): id is string {
  */
 export async function deleteListing(db: Firestore, listingId: string, bucket?: PhotoBucket): Promise<void> {
   if (!isValidDocId(listingId)) throw new Error('Refusing to delete: invalid listing ID');
-  if (bucket) await bucket.deleteFiles({ prefix: listingPhotoPrefix(listingId) });
+  if (bucket) {
+    const images = (await db.collection('listings').doc(listingId).get()).get('images');
+    for (const prefix of photoFolders(listingId, images, bucket.name)) await bucket.deleteFiles({ prefix });
+  }
   await db.collection('listing_private').doc(listingId).delete();
   await deleteWhere(db, 'saved_listings', 'listingId', listingId);
   await db.collection('listings').doc(listingId).delete();
@@ -89,7 +129,10 @@ export async function countAccountData(db: Firestore, uid: string, bucket?: Phot
     counts[collection] = ids.length;
     if (collection === 'listings' && bucket) {
       let photos = 0;
-      for (const id of ids) photos += (await bucket.getFiles({ prefix: listingPhotoPrefix(id) }))[0].length;
+      for (const id of ids) {
+        const images = (await db.collection('listings').doc(id).get()).get('images');
+        for (const prefix of photoFolders(id, images, bucket.name)) photos += (await bucket.getFiles({ prefix }))[0].length;
+      }
       counts.listing_photos = photos;
     }
   }
@@ -106,10 +149,14 @@ export async function countAccountData(db: Firestore, uid: string, bucket?: Phot
 export async function deleteAccountData(db: Firestore, uid: string, bucket?: PhotoBucket): Promise<AccountDataCounts> {
   assertUid(uid);
   const counts: AccountDataCounts = {};
-  const listingIds = await idsWhere(db, 'listings', 'ownerId', uid);
+  const owned = await db.collection('listings').where('ownerId', '==', uid).select('images').get();
+  const listingIds = owned.docs.map(d => d.id);
   if (bucket) {
-    for (const id of listingIds) await bucket.deleteFiles({ prefix: listingPhotoPrefix(id) });
-    counts.listing_photo_folders = listingIds.length;
+    let folders = 0;
+    for (const d of owned.docs) {
+      for (const prefix of photoFolders(d.id, d.get('images'), bucket.name)) { await bucket.deleteFiles({ prefix }); folders++; }
+    }
+    counts.listing_photo_folders = folders;
   }
   // Server-only records of those listings (see lib/privateFields.ts), if any.
   let privates = 0;

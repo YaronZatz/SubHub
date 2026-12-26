@@ -1,4 +1,4 @@
-// Runs triggers.test.mjs in the Functions + Firestore emulators with the real
+// Runs triggers.test.mjs, then allowlist.test.mjs, in the Functions + Firestore emulators with the real
 // pipeline code (webhook/lib). The functions need their secrets defined: a dummy
 // webhook/.secret.local is created for the run (never real keys) and removed after.
 import { existsSync, writeFileSync, unlinkSync } from 'node:fs';
@@ -13,6 +13,8 @@ writeFileSync(secretFile, 'GEMINI_API_KEY=not-a-real-key\nAPIFY_TOKEN=not-a-real
 let code = 0;
 try {
   execSync('npm --prefix webhook run build', { stdio: 'inherit' });
-  execSync('firebase emulators:exec --only functions,firestore --project demo-subhub "node --experimental-strip-types --no-warnings=ExperimentalWarning --test --test-concurrency=1 tests/migration-triggers/triggers.test.mjs"', { stdio: 'inherit' });
+  // One file after the other (allowlist.test.mjs starts by emptying the database).
+  const node = 'node --experimental-strip-types --no-warnings=ExperimentalWarning --test';
+  execSync(`firebase emulators:exec --only functions,firestore --project demo-subhub "${node} tests/migration-triggers/triggers.test.mjs && ${node} tests/migration-triggers/allowlist.test.mjs"`, { stdio: 'inherit' });
 } catch { code = 1; } finally { unlinkSync(secretFile); }
 process.exit(code);

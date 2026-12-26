@@ -1,31 +1,61 @@
 import { FieldValue, type DocumentReference, type DocumentSnapshot, type Firestore } from 'firebase-admin/firestore';
+import { splitListing, isOwned } from './listingFields.ts';
 
 // Server-only data about the people whose Facebook posts we list.
 //
 // Public `listings/{id}` documents are readable by anyone (firestore.rules), so
 // the full post text, phone numbers and poster identifiers live in
 // `listing_private/{id}` (same document ID), which no client can read.
-// The pipeline writes there directly (webhook/src/privateFields.ts, keep the two
-// lists in step); scripts/migrate-private-fields.mjs moves older records.
+// Everything not on the public allowlist (lib/listingFields.ts) is private. The
+// pipeline writes there directly (webhook/src/privateFields.ts);
+// scripts/migrate-private-fields.mjs moves older records.
 
 export const PRIVATE_COLLECTION = 'listing_private';
 
-/** Pipeline fields that are private on every listing. */
-const ALWAYS_PRIVATE = ['original_text', 'phone_numbers', 'author_id', 'posterName'] as const;
 /**
- * Older collected posts kept the scraped text and poster name in these fields.
- * On listings people post themselves (with an ownerId) they are the poster's own
- * description and display name, which they publish on purpose, so they stay public.
+ * Fields the first migration moved (post text, phone numbers, poster identifiers).
+ * A restore of the allowlist step alone never puts these back.
  */
-const PRIVATE_ON_COLLECTED = ['originalText', 'authorName'] as const;
+const POST_PRIVATE = ['original_text', 'originalText', 'phone_numbers', 'author_id', 'posterName', 'authorName'] as const;
 
-/** The private fields this listing still carries publicly, with their values. */
-export function privatePart(listing: Record<string, unknown>): Record<string, unknown> {
-  const collected = !listing.ownerId;
-  const names: readonly string[] = collected ? [...ALWAYS_PRIVATE, ...PRIVATE_ON_COLLECTED] : ALWAYS_PRIVATE;
-  const part: Record<string, unknown> = {};
-  for (const name of names) if (listing[name] !== undefined) part[name] = listing[name];
-  return part;
+/**
+ * JSON with object keys sorted, for comparing values that went through Firestore,
+ * which returns map keys in its own order.
+ */
+export function stableJson(value: unknown): string | undefined {
+  return JSON.stringify(value, (_k, v) =>
+    v && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : v);
+}
+
+/** Bookkeeping kept in listing_private that is never copied back as a public field. */
+const BOOKKEEPING = new Set([
+  'migratedAt', 'createdAt', 'migrated_from', 'public_before', 'moved_fields',
+  // written by splitListing (lib/listingFields.ts) for values that changed shape
+  'decision_detail', 'type_original', 'images_blocked', 'images_cdn_blocked', 'rawRoomText', 'rawDateText', 'amenities_other',
+]);
+
+/**
+ * What the migration changes on one listing, by the public allowlist
+ * (lib/listingFields.ts): fields to move to listing_private and delete publicly,
+ * and fields that stay public in a safer form (a short `type`, a `decision_reason`
+ * code, maps without copied text, images without profile pictures), whose old
+ * values are kept in listing_private.public_before.
+ */
+export function migrationPlan(listing: Record<string, unknown>): {
+  moved: string[]; changed: string[]; copy: Record<string, unknown>; before: Record<string, unknown>; after: Record<string, unknown>;
+} {
+  const { pub } = splitListing(listing, { owned: isOwned(listing) });
+  const moved = Object.keys(listing).filter(k => listing[k] !== undefined && !(k in pub));
+  const changed = Object.keys(pub).filter(k => stableJson(pub[k]) !== stableJson(listing[k]));
+  return {
+    moved,
+    changed,
+    copy: Object.fromEntries(moved.map(k => [k, listing[k]])),
+    before: Object.fromEntries(changed.map(k => [k, listing[k]])),
+    after: Object.fromEntries(changed.map(k => [k, pub[k]])),
+  };
 }
 
 /**
@@ -56,14 +86,16 @@ export type MigrationResult = { outcome: MigrationOutcome; fields: string[]; sta
  */
 export async function migrateListing(db: Firestore, snap: DocumentSnapshot, execute: boolean): Promise<MigrationResult> {
   const data = snap.data() ?? {};
-  const part = privatePart(data);
-  const fields = Object.keys(part);
+  const plan = migrationPlan(data);
+  const fields = [...plan.moved, ...plan.changed.map(k => `${k} (changed)`)];
   const stale = (WATCHED_STAGES as readonly string[]).includes(data.pipeline_stage as string);
   if (!fields.length && !stale) return { outcome: 'clean', fields, stale };
   if (!execute) return { outcome: 'would_move', fields, stale };
 
   const privateRef = db.collection(PRIVATE_COLLECTION).doc(snap.id);
-  const copy: Record<string, unknown> = { ...part, migratedAt: Date.now() };
+  const copy: Record<string, unknown> = { ...plan.copy, migratedAt: Date.now() };
+  if (plan.moved.length) copy.moved_fields = FieldValue.arrayUnion(...plan.moved);
+  if (plan.changed.length) copy.public_before = plan.before;
   if (typeof data.createdAt === 'number') copy.createdAt = data.createdAt;
   if (stale) {
     copy.migrated_from = {
@@ -74,11 +106,14 @@ export async function migrateListing(db: Firestore, snap: DocumentSnapshot, exec
   await privateRef.set(copy, { merge: true });
 
   const stored = (await privateRef.get()).data() ?? {};
-  const same = fields.every(f => JSON.stringify(stored[f]) === JSON.stringify(part[f]))
-    && (!stale || JSON.stringify(stored.migrated_from) === JSON.stringify(copy.migrated_from));
+  const eq = (a: unknown, b: unknown) => stableJson(a) === stableJson(b);
+  const same = plan.moved.every(f => eq(stored[f], plan.copy[f]))
+    && plan.changed.every(f => eq((stored.public_before as Record<string, unknown> | undefined)?.[f], plan.before[f]))
+    && (!stale || eq(stored.migrated_from, copy.migrated_from));
   if (!same) return { outcome: 'failed_verify', fields, stale };
 
-  const change: Record<string, unknown> = Object.fromEntries(fields.map(f => [f, FieldValue.delete()]));
+  const change: Record<string, unknown> = Object.fromEntries(plan.moved.map(f => [f, FieldValue.delete()]));
+  Object.assign(change, plan.after);
   if (stale) {
     change.pipeline_stage = 'rejected';
     change.decision_reason = STALE_REASON;
@@ -164,21 +199,29 @@ export async function migrateIds(db: Firestore, ids: string[], { execute, onList
 }
 
 /**
- * Rollback of the migration: copies the fields kept in listing_private back onto
- * the public listings (only fields the listing does not already have), and puts
- * back the pipeline stage and reason of listings the migration marked
- * 'stale_unprocessed' (only if they are still in that state), in one write per
- * listing. The private records stay. Dry run unless `execute`. Running it twice
- * changes nothing.
+ * Rollback of the migration, in one write per listing; the private records stay.
+ * Dry run unless `execute`. Running it twice changes nothing.
  *
- * Restoring a stage such as 'pending_extraction' restarts that stage in the
- * pipeline (for extraction: a Gemini call). `keepStage` restores the fields only.
+ * - Every mode puts back the old values of fields the allowlist step changed
+ *   (listing_private.public_before), if the listing still has the new value.
+ * - `allowlistOnly`: also copies back the fields the allowlist step moved
+ *   (moved_fields), but never post text, phone numbers or poster identifiers
+ *   (POST_PRIVATE), and never touches the pipeline stage. This undoes the
+ *   allowlist step alone.
+ * - Otherwise: copies back every private field the listing lacks (bookkeeping
+ *   excepted), which also makes post text and phone numbers public again, and puts
+ *   back the stage and reason of listings marked 'stale_unprocessed' (only if they
+ *   are still in that state) unless `keepStage`. Restoring 'pending_extraction'
+ *   restarts extraction (a Gemini call per listing).
+ *
+ * Private records the pipeline wrote for listings created after the migration look
+ * like migrated ones: run a restore only before the next scrape.
  */
 export async function restoreAll(
   db: Firestore,
-  { execute, keepStage = false }: { execute: boolean; keepStage?: boolean },
-): Promise<{ private_records: number; restored: number; stage_restored: number; stage_restored_by_stage: Record<string, number>; already_public: number; missing_listing: number }> {
-  const stats = { private_records: 0, restored: 0, stage_restored: 0, stage_restored_by_stage: {} as Record<string, number>, already_public: 0, missing_listing: 0 };
+  { execute, keepStage = false, allowlistOnly = false }: { execute: boolean; keepStage?: boolean; allowlistOnly?: boolean },
+): Promise<{ private_records: number; restored: number; stage_restored: number; stage_restored_by_stage: Record<string, number>; already_public: number; missing_listing: number; fields: Record<string, number> }> {
+  const stats = { private_records: 0, restored: 0, stage_restored: 0, stage_restored_by_stage: {} as Record<string, number>, already_public: 0, missing_listing: 0, fields: {} as Record<string, number> };
   const privates = await db.collection(PRIVATE_COLLECTION).get();
   for (const priv of privates.docs) {
     stats.private_records++;
@@ -188,12 +231,23 @@ export async function restoreAll(
     const data = listing.data() ?? {};
     const privData = priv.data();
     const back: Record<string, unknown> = {};
+    const movedByAllowlist = new Set(Array.isArray(privData.moved_fields) ? privData.moved_fields as string[] : []);
     for (const [field, value] of Object.entries(privData)) {
-      if (field === 'migratedAt' || field === 'createdAt' || field === 'migrated_from') continue;
-      if (data[field] === undefined) back[field] = value;
+      if (BOOKKEEPING.has(field) || data[field] !== undefined) continue;
+      if (allowlistOnly && (!movedByAllowlist.has(field) || (POST_PRIVATE as readonly string[]).includes(field))) continue;
+      back[field] = value;
+    }
+    // Old values of fields the allowlist step changed, if the listing still has the new value.
+    const before = (privData.public_before ?? {}) as Record<string, unknown>;
+    if (Object.keys(before).length) {
+      const old = { ...data, ...before };
+      const { pub: expected } = splitListing(old, { owned: isOwned(old) });
+      for (const [field, value] of Object.entries(before)) {
+        if (stableJson(data[field]) === stableJson(expected[field])) back[field] = value;
+      }
     }
     const from = privData.migrated_from as { pipeline_stage?: string; decision_reason?: string | null } | undefined;
-    const stageBack = !keepStage && from?.pipeline_stage
+    const stageBack = !allowlistOnly && !keepStage && from?.pipeline_stage
       && data.pipeline_stage === 'rejected' && data.decision_reason === STALE_REASON;
     if (stageBack) {
       back.pipeline_stage = from!.pipeline_stage;
@@ -202,6 +256,7 @@ export async function restoreAll(
     if (!Object.keys(back).length) { stats.already_public++; continue; }
     if (execute) await listingRef.update(back);
     stats.restored++;
+    for (const f of Object.keys(back)) stats.fields[f] = (stats.fields[f] ?? 0) + 1;
     if (stageBack) {
       stats.stage_restored++;
       stats.stage_restored_by_stage[from!.pipeline_stage!] = (stats.stage_restored_by_stage[from!.pipeline_stage!] ?? 0) + 1;

@@ -17,6 +17,7 @@
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { defineSecret } from 'firebase-functions/params';
 import { getFirestore } from 'firebase-admin/firestore';
+import { listingView, writeListing } from '../privateFields.js';
 import type { GeocodingCallLog, GeocodingResult } from '../types.js';
 
 const GOOGLE_MAPS_API_KEY = defineSecret('GOOGLE_MAPS_API_KEY');
@@ -36,19 +37,21 @@ export const geocodeStage = onDocumentWritten(
 
     const listingRef = event.data!.after.ref;
     const listingId = event.params['listingId'];
+    // Public document plus private fields (only the allowlist is public).
+    const view = await listingView(db, listingId, after);
 
-    const street: string | null = typeof after['street'] === 'string' ? after['street'] : null;
-    const streetNumber: string | null = typeof after['street_number'] === 'string' ? after['street_number'] : null;
-    const neighborhood: string | null = typeof after['neighborhood'] === 'string' ? after['neighborhood'] : null;
-    const city: string | null = typeof after['city'] === 'string' ? after['city'] : null;
-    const country: string | null = typeof after['country'] === 'string' ? after['country'] : null;
-    const language: string | null = typeof after['language_detected'] === 'string' ? after['language_detected'] : null;
+    const street: string | null = typeof view['street'] === 'string' ? view['street'] : null;
+    const streetNumber: string | null = typeof view['street_number'] === 'string' ? view['street_number'] : null;
+    const neighborhood: string | null = typeof view['neighborhood'] === 'string' ? view['neighborhood'] : null;
+    const city: string | null = typeof view['city'] === 'string' ? view['city'] : null;
+    const country: string | null = typeof view['country'] === 'string' ? view['country'] : null;
+    const language: string | null = typeof view['language_detected'] === 'string' ? view['language_detected'] : null;
 
     const queries = buildGeocodingCandidates({ street, streetNumber, neighborhood, city, country });
 
     if (queries.length === 0) {
       console.log(`[Geocode] listing ${listingId}: no geocodable fields, advancing without pin`);
-      await listingRef.update({
+      await writeListing(db, listingRef, after, {
         pipeline_stage: 'geocoded',
         lat: null,
         lng: null,
@@ -93,7 +96,7 @@ export const geocodeStage = onDocumentWritten(
     }
 
     if (result) {
-      await listingRef.update({
+      await writeListing(db, listingRef, after, {
         pipeline_stage: 'geocoded',
         lat: result.lat,
         lng: result.lng,
@@ -104,7 +107,7 @@ export const geocodeStage = onDocumentWritten(
     } else {
       // All candidates failed — advance without coordinates
       console.log(`[Geocode] listing ${listingId}: all queries failed, advancing without pin`);
-      await listingRef.update({
+      await writeListing(db, listingRef, after, {
         pipeline_stage: 'geocoded',
         lat: null,
         lng: null,

@@ -16,7 +16,7 @@ import { defineSecret } from 'firebase-functions/params';
 import { getFirestore } from 'firebase-admin/firestore';
 import { GoogleGenAI, Type } from '@google/genai';
 import type { GeminiCallLog } from '../types.js';
-import { postTextFor } from '../privateFields.js';
+import { postTextFor, writeListing } from '../privateFields.js';
 
 const GEMINI_API_KEY = defineSecret('GEMINI_API_KEY');
 const TITLE_PROMPT_VERSION = 'v1.0';
@@ -100,7 +100,7 @@ export const titleStage = onDocumentWritten(
     };
     await db.collection('gemini_calls').add(callLog);
 
-    await listingRef.update({
+    await writeListing(db, listingRef, after, {
       pipeline_stage: 'titled',
       titles_by_lang: titlesByLang,
     });

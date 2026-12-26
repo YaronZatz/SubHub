@@ -100,7 +100,8 @@ test('migration: one write per listing; stuck listings marked rejected, private 
   assert.equal(priv.original_text, PRIVATE.original_text);
   assert.deepEqual(priv.migrated_from, { pipeline_stage: 'pending_extraction', decision_reason: null });
   const rejected = (await listing('rejected').get()).data();
-  assert.equal(rejected.decision_reason, 'no_location: x', 'already rejected listings keep their reason');
+  assert.equal(rejected.decision_reason, 'no_location', 'already rejected listings keep their reason code (the detail is private)');
+  assert.equal((await db.collection(PRIVATE_COLLECTION).doc('rejected').get()).get('public_before').decision_reason, 'no_location: x');
 });
 
 test('no migrated listing made any stage do work', async () => {

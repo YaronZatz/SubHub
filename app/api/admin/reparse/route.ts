@@ -17,6 +17,7 @@ import { adminDb } from '@/lib/firebase-admin';
 import { parseTextWithGemini, computeRentTerm } from '@/lib/geminiParser';
 import { geocodeWithFallback } from '@/services/geocodingService';
 import { PRIVATE_COLLECTION } from '@/lib/privateFields';
+import { writeListingFields } from '@/lib/listingWrite';
 
 const CITY_ALIASES: Record<string, string> = {
   'tel aviv-yafo': 'Tel Aviv',
@@ -133,7 +134,8 @@ async function reparseOne(docId: string): Promise<{ id: string; before: Record<s
 
   // Strip undefined values — Firestore rejects them
   const safeUpdates = Object.fromEntries(Object.entries(updates).filter(([, v]) => v !== undefined));
-  await ref.update(safeUpdates);
+  // Through the allowlist: the date text copied from the post goes to listing_private.
+  await writeListingFields(adminDb, ref, data, safeUpdates);
 
   // Clear stale location translation caches so they get re-generated on next visit
   await ref.update({ locationTranslations: null, neighborhoodTranslations: null }).catch(() => {});

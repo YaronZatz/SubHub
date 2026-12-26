@@ -20,7 +20,11 @@
  */
 
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
+import { getFirestore, type DocumentData, type DocumentReference } from 'firebase-admin/firestore';
+import { listingView, writeListing } from '../privateFields.js';
 import type { ExtractionConfidence, PinStatus } from '../types.js';
+
+const db = getFirestore();
 
 /** City name aliases: maps lowercase variants → canonical form for comparison */
 const CITY_ALIASES: Record<string, string> = {
@@ -40,19 +44,21 @@ export const scoreStage = onDocumentWritten(
 
     const listingRef = event.data!.after.ref;
     const listingId = event.params['listingId'];
+    // Public document plus private fields (only the allowlist is public).
+    const view = await listingView(db, listingId, after);
 
-    const extractionConfidence = after['extraction_confidence'] as ExtractionConfidence | undefined;
-    const locationType: string | null = typeof after['geocode_location_type'] === 'string'
-      ? after['geocode_location_type']
+    const extractionConfidence = view['extraction_confidence'] as ExtractionConfidence | undefined;
+    const locationType: string | null = typeof view['geocode_location_type'] === 'string'
+      ? view['geocode_location_type']
       : null;
-    const lat: number | null = typeof after['lat'] === 'number' ? after['lat'] : null;
-    const extractedCity: string | null = typeof after['city'] === 'string' ? after['city'] : null;
-    const geocodeCity: string | null = typeof after['geocode_city'] === 'string' ? after['geocode_city'] : null;
+    const lat: number | null = typeof view['lat'] === 'number' ? view['lat'] : null;
+    const extractedCity: string | null = typeof view['city'] === 'string' ? view['city'] : null;
+    const geocodeCity: string | null = typeof view['geocode_city'] === 'string' ? view['geocode_city'] : null;
 
     // Should never reach Stage 6 with confidence=none (Stage 4 rejects it),
     // but guard defensively
     if (!extractionConfidence || extractionConfidence === 'none') {
-      await reject(listingRef, listingId, 'extraction_confidence=none');
+      await reject(listingRef, after, listingId, 'extraction_confidence=none');
       return;
     }
 
@@ -77,13 +83,13 @@ export const scoreStage = onDocumentWritten(
       decisionReason = decision.reason;
     }
 
-    await listingRef.update({
+    await writeListing(db, listingRef, after, {
       pipeline_stage: pinStatus === 'rejected' ? 'rejected' : 'scored',
       pin_status: pinStatus,
       decision_reason: decisionReason,
       // Clear lat/lng when pin is approximate without a geocoded point
-      lat: hasPin && cityMatches ? lat : (pinStatus === 'approximate' ? null : after['lat']),
-      lng: hasPin && cityMatches ? after['lng'] : (pinStatus === 'approximate' ? null : after['lng']),
+      lat: hasPin && cityMatches ? lat : (pinStatus === 'approximate' ? null : view['lat']),
+      lng: hasPin && cityMatches ? view['lng'] : (pinStatus === 'approximate' ? null : view['lng']),
     });
 
     console.log(`[Score] listing ${listingId}: pin_status=${pinStatus} — ${decisionReason}`);
@@ -143,12 +149,13 @@ function normCity(city: string): string {
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
 async function reject(
-  ref: FirebaseFirestore.DocumentReference,
+  ref: DocumentReference,
+  current: DocumentData,
   listingId: string,
   reason: string
 ): Promise<void> {
   console.log(`[Score] listing ${listingId}: rejected — ${reason}`);
-  await ref.update({
+  await writeListing(db, ref, current, {
     pipeline_stage: 'rejected',
     pin_status: 'rejected',
     decision_reason: reason,

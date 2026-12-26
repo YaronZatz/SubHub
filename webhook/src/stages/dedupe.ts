@@ -25,6 +25,7 @@ import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import type { ListingSource } from '../types.js';
 import { PRIVATE_COLLECTION, type ListingPrivate } from '../privateFields.js';
+import { splitListing } from '../listingFields.js';
 
 const db = getFirestore();
 
@@ -121,10 +122,13 @@ export const dedupeStage = onDocumentWritten(
       created_at: now,
     };
 
+    // Only the public allowlist goes on the listing (group_name, canonical_post_id ... are private).
+    const { pub: publicListing, priv: privateListing } = splitListing(newListing, { owned: false });
+
     const batch = db.batch();
     // Private fields first in the same batch: extractStage, triggered by the listing write, reads them.
-    batch.set(db.collection(PRIVATE_COLLECTION).doc(newListingRef.id), privateFields);
-    batch.set(newListingRef, newListing);
+    batch.set(db.collection(PRIVATE_COLLECTION).doc(newListingRef.id), { ...privateListing, ...privateFields });
+    batch.set(newListingRef, publicListing);
     batch.set(db.collection('listing_sources').doc(), sourceEntry);
     batch.update(rawPostRef, {
       pipeline_stage: 'deduped',
@@ -159,11 +163,12 @@ async function linkDup(
     pipeline_stage: 'deduped',
     canonical_listing_id: existingListingId,
   });
-  // Bump lastSeenAt on the existing listing so we know it's still active
-  batch.update(db.collection('listings').doc(existingListingId), {
+  // Bump lastSeenAt so we know it's still active. Internal, so on the private record:
+  // writing the public listing would also wake every stage function for nothing.
+  batch.set(db.collection(PRIVATE_COLLECTION).doc(existingListingId), {
     lastSeenAt: new Date().toISOString(),
     dup_count: FieldValue.increment(1),
-  });
+  }, { merge: true });
   await batch.commit();
 }
 
