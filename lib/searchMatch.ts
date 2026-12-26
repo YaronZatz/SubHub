@@ -38,7 +38,10 @@ function haystack(s: Sublet): string {
   // City and neighborhood in both UI languages, so a Hebrew suggestion ("תל אביב") finds
   // listings stored in English and vice versa.
   const places = (['en', 'he'] as const).flatMap(l => [cityFor(s.city, l), neighborhoodFor(s.neighborhood, l, s.neighborhoodTranslations)]);
-  return [s.location, s.originalText, s.city, s.neighborhood, s.street, s.fullAddress, ...places, ...amenities]
+  // Collected posts have no public post text (it is server only), so the summary and
+  // titles stand in for it; posted listings still carry their own description.
+  const titles = Object.values(s.titles_by_lang ?? {});
+  return [s.location, s.originalText, s.ai_summary, ...titles, s.city, s.neighborhood, s.street, s.fullAddress, ...places, ...amenities]
     .filter(Boolean)
     .join(' ')
     .toLowerCase();

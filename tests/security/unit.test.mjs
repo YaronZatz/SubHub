@@ -182,3 +182,111 @@ test('apphosting.yaml does not reference the new secrets (deploying before they 
   const y = src('apphosting.yaml');
   assert.doesNotMatch(y, /ADMIN_API_SECRET|APIFY_WEBHOOK_SECRET/);
 });
+
+// ─── Pre-launch: indexing switch, search, deletion, instance cap ────────────
+
+test('noindex header on every response unless ALLOW_INDEXING=true; hosted.app always noindex', async () => {
+  const config = (await import('../../next.config.mjs')).default;
+  const saved = process.env.ALLOW_INDEXING;
+  try {
+    delete process.env.ALLOW_INDEXING;
+    let rules = await config.headers();
+    assert.ok(rules.some(r => r.source === '/:path*' && !r.has && r.headers.some(h => h.key === 'X-Robots-Tag' && /noindex/.test(h.value))), 'site-wide noindex by default');
+    process.env.ALLOW_INDEXING = 'yes';
+    rules = await config.headers();
+    assert.ok(rules.some(r => !r.has), 'anything but "true" keeps noindex');
+    process.env.ALLOW_INDEXING = 'true';
+    rules = await config.headers();
+    assert.equal(rules.length, 1, 'with indexing allowed only the hosted.app rule remains');
+    assert.equal(rules[0].has[0].type, 'host');
+    assert.ok(new RegExp(`^${rules[0].has[0].value}$`).test('web--gen-lang-client-0322888127.us-east4.hosted.app'));
+    assert.ok(!new RegExp(`^${rules[0].has[0].value}$`).test('thesubhub.net'));
+  } finally {
+    if (saved === undefined) delete process.env.ALLOW_INDEXING; else process.env.ALLOW_INDEXING = saved;
+  }
+  assert.match(src('app/layout.tsx'), /robots: allowIndexing \? \{ index: true, follow: true \} : \{ index: false, follow: false \}/);
+  assert.match(src('app/robots.ts'), /allow: '\/'/);
+  assert.doesNotMatch(src('app/robots.ts'), /disallow/i, 'crawling stays allowed so the noindex is seen');
+});
+
+test('search also matches the summary and titles', () => {
+  assert.match(src('lib/searchMatch.ts'), /s\.ai_summary, \.\.\.titles/);
+  assert.match(src('lib/searchMatch.ts'), /Object\.values\(s\.titles_by_lang \?\? \{\}\)/);
+});
+
+// Account deletion (lib/accountDeletion.ts) against an in-memory stand-in for Firestore
+// that records every query and delete.
+function fakeDb(seed) {
+  const store = new Map(Object.entries(seed).map(([c, docs]) => [c, new Map(Object.entries(docs))]));
+  const log = { where: [], deleted: [], reads: 0 };
+  const coll = name => store.get(name) ?? store.set(name, new Map()).get(name);
+  const ref = (c, id) => ({ c, id, async get() { log.reads++; return { exists: coll(c).has(id) }; }, async delete() { log.deleted.push(`${c}/${id}`); coll(c).delete(id); } });
+  const query = (c, field, value, n = Infinity) => ({
+    select() { return this; },
+    limit(k) { return query(c, field, value, k); },
+    async get() {
+      log.reads++;
+      const docs = [...coll(c)].filter(([, d]) => d[field] === value).slice(0, n).map(([id]) => ({ id, ref: ref(c, id) }));
+      return { docs, empty: docs.length === 0, size: docs.length };
+    },
+  });
+  const db = {
+    collection: c => ({ where(field, op, value) { log.where.push({ c, field, op, value }); return query(c, field, value); }, doc: id => ref(c, id) }),
+    batch() { const refs = []; return { delete: r => refs.push(r), async commit() { for (const r of refs) await r.delete(); } }; },
+  };
+  return { db, log, store };
+}
+const fakeBucket = () => { const calls = []; return { calls, async getFiles(o) { calls.push(['get', o.prefix]); return [[]]; }, async deleteFiles(o) { calls.push(['delete', o.prefix]); } }; };
+const seed = () => ({
+  listings: {
+    mine: { ownerId: 'owner-1', author_id: '' },
+    theirs: { ownerId: 'owner-2', author_id: '' },
+    collected: { author_id: '' },
+    blankOwner: { ownerId: '', author_id: '' },
+  },
+  listing_private: { mine: {}, theirs: {}, collected: {}, blankOwner: {} },
+  saved_listings: { s1: { userId: 'owner-1' }, s2: { userId: 'owner-2' }, s3: { userId: '' } },
+  alert_requests: { a1: { userId: 'owner-1' }, a2: { userId: '' } },
+});
+
+test('account deletion with an empty, missing or malformed user ID deletes nothing and reads nothing', async () => {
+  const { deleteAccountData, countAccountData, isValidUid } = await import('../../lib/accountDeletion.ts');
+  for (const bad of ['', ' ', ' owner-1', 'owner-1 ', 'a/b', 'x'.repeat(129), null, undefined, 0, 123, {}, ['owner-1']]) {
+    assert.equal(isValidUid(bad), false, JSON.stringify(bad));
+    const { db, log } = fakeDb(seed());
+    const bucket = fakeBucket();
+    await assert.rejects(deleteAccountData(db, bad, bucket), /invalid user ID/, JSON.stringify(bad));
+    await assert.rejects(countAccountData(db, bad, bucket), /invalid user ID/);
+    assert.deepEqual([log.where.length, log.reads, log.deleted.length, bucket.calls.length], [0, 0, 0, 0], JSON.stringify(bad));
+  }
+  assert.equal(isValidUid('owner-1'), true);
+  assert.equal(isValidUid('x'.repeat(128)), true);
+});
+
+test('account deletion selects by the owner user ID only, never by author_id', async () => {
+  const { deleteAccountData } = await import('../../lib/accountDeletion.ts');
+  const { db, log, store } = fakeDb(seed());
+  const bucket = fakeBucket();
+  await deleteAccountData(db, 'owner-1', bucket);
+  assert.deepEqual(log.deleted.sort(), ['alert_requests/a1', 'listing_private/mine', 'listings/mine', 'saved_listings/s1']);
+  assert.deepEqual(bucket.calls, [['delete', 'listings/mine/']]);
+  assert.ok(log.where.every(w => w.op === '==' && w.value === 'owner-1'), 'every query matches the owner ID exactly');
+  assert.deepEqual([...new Set(log.where.map(w => `${w.c}.${w.field}`))].sort(), ['alert_requests.userId', 'listings.ownerId', 'saved_listings.userId']);
+  assert.deepEqual([...store.get('listings').keys()].sort(), ['blankOwner', 'collected', 'theirs']);
+  assert.deepEqual([...store.get('listing_private').keys()].sort(), ['blankOwner', 'collected', 'theirs']);
+  const src2 = src('lib/accountDeletion.ts') + src('app/api/facebook/data-deletion/route.ts');
+  assert.doesNotMatch(src2, /where\(\s*'author_id'|field: 'author_id'/);
+  assert.doesNotMatch(src('app/api/facebook/data-deletion/route.ts'), /collection\('sublets'\)/);
+  assert.match(src('app/api/facebook/data-deletion/route.ts'), /deleteAccountData\(adminDb, firebaseUid/);
+});
+
+test('Facebook deletion callback accepts only digit user IDs from the signed request', async () => {
+  const { isFacebookUserId } = await import('../../lib/accountDeletion.ts');
+  for (const ok of ['1', '10223344556677889']) assert.equal(isFacebookUserId(ok), true);
+  for (const bad of ['', ' ', '12 3', '12a', '-1', '1'.repeat(33), 123, null, undefined, {}]) assert.equal(isFacebookUserId(bad), false, JSON.stringify(bad));
+  assert.match(src('app/api/facebook/data-deletion/route.ts'), /if \(!isFacebookUserId\(facebookUserId\)\)/);
+});
+
+test('App Hosting is capped at 3 instances before launch', () => {
+  assert.match(src('apphosting.yaml'), /^\s+maxInstances: 3$/m);
+});
