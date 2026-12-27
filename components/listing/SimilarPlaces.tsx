@@ -66,6 +66,8 @@ export default function SimilarPlaces({ sublet, language, currency, now }: {
               language={language}
               currency={currency}
               now={now}
+              variant="homeSmall"
+              photoClass="h-[230px]"
               onOpen={() => track('listing_open', { surface: 'detail_similar' })}
             />
           </li>

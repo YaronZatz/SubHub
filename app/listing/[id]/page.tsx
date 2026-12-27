@@ -3,7 +3,8 @@ import type { Metadata } from 'next';
 import ListingDetailClient from './ListingDetailClient';
 import { normalizeListingIdParam } from '@/lib/listingRouteParams';
 import { getListingByIdForServer, type ServerListingFetchResult } from '@/lib/getListingServer';
-import { displayDateRange, displayTitle, priceDisplay } from '@/lib/listingDisplay';
+import { displayDateRange, priceDisplay } from '@/lib/listingDisplay';
+import { listingName } from '@/lib/listingName';
 import { isDirectImageUrl, enhanceImageUrl } from '@/utils/imageUtils';
 import type { Sublet } from '@/types';
 
@@ -29,7 +30,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const result = await loadListing(listingId);
   if (!result.ok) return { title: 'Listing not found · SubHub', robots: { index: false } };
   const s = result.listing;
-  const title = `${displayTitle(s, 'en')} · SubHub`;
+  const title = `${listingName(s, 'en')} · SubHub`;
   let price: string | null = null;
   if (priceDisplay(s) === 'ok') {
     try {

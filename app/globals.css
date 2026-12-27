@@ -227,3 +227,19 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 @media (prefers-reduced-motion: reduce) {
   .filters-sheet, .filters-backdrop, .alerts-dialog { animation: none; }
 }
+
+/* Home hero (design/screens/Home.html): a mist over the city photo behind the
+   headline and search, from the reading side, fading out towards the photo. */
+.hero-top-mist {
+  background: linear-gradient(180deg, rgba(249, 251, 251, .88), rgba(249, 251, 251, 0));
+}
+.hero-side-mist {
+  /* On wide screens the text is centred (max 1280px): the mist moves with it. */
+  --shift: max(0px, calc((100vw - 1280px) / 2));
+  background: linear-gradient(90deg, rgba(249, 251, 251, .9) 0, rgba(249, 251, 251, .9) var(--shift), rgba(249, 251, 251, .86) calc(var(--shift) + 420px), rgba(249, 251, 251, .68) calc(var(--shift) + 570px), rgba(249, 251, 251, 0) calc(var(--shift) + 820px));
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 230px);
+  mask-image: linear-gradient(180deg, transparent, #000 230px);
+}
+[dir="rtl"] .hero-side-mist {
+  background: linear-gradient(270deg, rgba(249, 251, 251, .9) 0, rgba(249, 251, 251, .9) var(--shift), rgba(249, 251, 251, .86) calc(var(--shift) + 420px), rgba(249, 251, 251, .68) calc(var(--shift) + 570px), rgba(249, 251, 251, 0) calc(var(--shift) + 820px));
+}

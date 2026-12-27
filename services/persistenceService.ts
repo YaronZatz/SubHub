@@ -26,7 +26,7 @@ function buildQuery() {
 export const persistenceService = {
   /**
    * One-time fetch from Firestore listings collection.
-   * Falls back to INITIAL_SUBLETS if Firestore is unavailable or empty.
+   * Real listings only: an empty list if Firestore is unavailable.
    */
   async fetchListings(): Promise<Sublet[]> {
     if (!db) {

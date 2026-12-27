@@ -10,6 +10,14 @@ interface CurrencyContextType {
 
 const CurrencyContext = createContext<CurrencyContextType | undefined>(undefined);
 
+/**
+ * Shekels by default in every language. The old header switched the currency
+ * with the language and saved it under 'subhub_currency', so that value can't
+ * tell a visitor's own choice from an automatic one: a new key starts everyone
+ * on shekels once, and from then on only the visitor's own pick is kept.
+ */
+const STORAGE_KEY = 'subhub_currency_v2';
+
 export const CurrencyProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   // 1. אתחול עם ערך ברירת מחדל בטוח (ללא גישה ל-localStorage)
   const [currency, setCurrencyState] = useState<CurrencyCode>(CurrencyCode.ILS);
@@ -17,7 +25,7 @@ export const CurrencyProvider: React.FC<{ children: ReactNode }> = ({ children }
   // 2. טעינת הערך מהדפדפן רק לאחר שהרכיב עלה (Mount) + fetch live exchange rates
   useEffect(() => {
     try {
-      const saved = localStorage.getItem('subhub_currency');
+      const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         setCurrencyState(saved as CurrencyCode);
       }
@@ -32,7 +40,7 @@ export const CurrencyProvider: React.FC<{ children: ReactNode }> = ({ children }
     setCurrencyState(code);
     // בדיקת הגנה ליתר ביטחון
     if (typeof window !== 'undefined') {
-      localStorage.setItem('subhub_currency', code);
+      localStorage.setItem(STORAGE_KEY, code);
     }
   };
 

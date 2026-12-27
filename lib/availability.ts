@@ -1,4 +1,5 @@
 import type { Sublet } from '@/types';
+import { isClearlyNotASublet } from './listingQuality';
 
 // "Currently available" rules shared by the client listing fetch, the city
 // browse API and /map filters, so counts and results always agree.
@@ -27,8 +28,10 @@ export function hasValidCoords(s: Sublet): boolean {
  * - endDate in the past → irrelevant (sublet period is over)
  * - No endDate but startDate in the past → irrelevant (likely already taken)
  * - No dates at all → fall back to postedAt/createdAt age (max 60 days)
+ * - Clearly not a sublet (sale price, "apartment for sale") → hidden (lib/listingQuality.ts)
  */
 export function isRelevant(s: Sublet): boolean {
+  if (isClearlyNotASublet(s)) return false;
   const now = Date.now();
   const today = new Date();
   today.setHours(0, 0, 0, 0);

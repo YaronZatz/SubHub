@@ -3,9 +3,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { importLibrary } from '../lib/googleMapsLoader';
-import { Sublet, ListingStatus, Language } from '../types';
+import { Sublet, ListingStatus, Language, type CurrencyCode } from '../types';
 import { MAP_CENTER, MAP_ZOOM } from '../constants';
-import { translations } from '../translations';
 import { homeCopy } from '../lib/homeCopy';
 import { useCurrency } from '../contexts/CurrencyContext';
 import { getCurrencySymbol, formatPrice } from '../utils/formatters';
@@ -13,9 +12,11 @@ import { convertAmount } from '../lib/currencyService';
 import { NavigationIcon } from './Icons';
 import { isDirectImageUrl, enhanceImageUrl } from '../utils/imageUtils';
 import { MAP_STYLES } from '../lib/mapStyles';
-import { freshness } from '../lib/freshness';
-import { displayBedrooms, displayTitle, priceDisplay } from '../lib/listingDisplay';
-import FreshnessPill from './listing/FreshnessPill';
+import { priceDisplay } from '../lib/listingDisplay';
+import { listingName } from '../lib/listingName';
+import { cardDates } from '../lib/placeLines';
+import { seaCopy } from '../lib/seaCopy';
+import { MAP_AREA_LABELS } from '../lib/areas/mapLabels';
 import { track } from '../lib/analytics';
 import { intlLocale } from '@/lib/languages';
 
@@ -34,16 +35,18 @@ function escapeHtml(text: string) {
   return text.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 }
 
-/** Builds the inline HTML for a price pill marker: a real button, so keyboards and screen readers can use the map. */
-function markerHtml(priceText: string, label: string, taken: boolean, selected: boolean, isNew: boolean) {
+/** Builds the inline HTML for a price pill: a real button, so keyboards and screen readers can use the map. */
+function markerHtml(priceText: string, label: string, taken: boolean, selected: boolean) {
   const cls =
-    taken ? 'bg-line text-ink-soft line-through border border-line-strong'
-    : selected ? 'selected bg-accent-500 text-accent-ink px-3 py-1.5 text-[14px] shadow-[0_6px_16px_rgba(13,42,69,0.24)]'
-    : 'bg-white text-ink border border-[#C9D1D8] hover:border-brand-600 shadow-[0_1px_4px_rgba(13,42,69,0.16)]';
-  const dot = isNew && !selected && !taken
-    ? '<span aria-hidden="true" class="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-500"></span>'
-    : '';
-  return `<button type="button" dir="ltr" aria-label="${escapeHtml(label)}" aria-pressed="${selected}" class="price-marker relative after:absolute after:-inset-x-1 after:-inset-y-1.5 after:content-[''] flex min-h-8 items-center justify-center gap-1.5 rounded-full px-2.5 py-1 text-[13px] font-bold tabular-nums whitespace-nowrap transition-colors ${cls}">${dot}${escapeHtml(priceText)}</button>`;
+    taken ? 'bg-white text-mute line-through'
+    : selected ? 'selected bg-action text-white'
+    : 'bg-white text-ink hover:bg-soft';
+  return `<button type="button" dir="ltr" aria-label="${escapeHtml(label)}" aria-pressed="${selected}" class="price-marker relative after:absolute after:-inset-x-1 after:-inset-y-1.5 after:content-[''] flex min-h-[34px] items-center justify-center rounded-full px-3 text-[15px] font-bold tabular-nums whitespace-nowrap shadow-pin transition-colors ${cls}">${escapeHtml(priceText)}</button>`;
+}
+
+/** An area name drawn above the pins; it never takes clicks, so pins under it still work. */
+function areaLabelHtml(name: string) {
+  return `<span class="block whitespace-nowrap text-[15px] font-semibold text-mute" style="text-shadow:0 0 3px #F3F5F2,0 0 3px #F3F5F2,0 0 6px #F3F5F2">${escapeHtml(name)}</span>`;
 }
 
 /** Listings in the most common city, so one far-away geocode can't zoom the map out to the world. */
@@ -64,7 +67,8 @@ function createPriceOverlay(
   position: google.maps.LatLng,
   html: string,
   map: google.maps.Map,
-  onClick: () => void
+  onClick: (() => void) | null,
+  pane: 'overlayMouseTarget' | 'floatPane' = 'overlayMouseTarget',
 ) {
   type PriceOverlay = google.maps.OverlayView & {
     _pos: google.maps.LatLng;
@@ -95,13 +99,15 @@ function createPriceOverlay(
 
   overlay.onAdd = function () {
     const div = document.createElement('div');
-    div.style.cssText = 'position:absolute;cursor:pointer;transform:translate(-50%,-50%)';
+    div.style.cssText = onClick
+      ? 'position:absolute;cursor:pointer;transform:translate(-50%,-50%)'
+      : 'position:absolute;pointer-events:none;transform:translate(-50%,-50%);visibility:hidden';
     if (!this._visible) div.style.display = 'none';
     div.innerHTML = this._html;
-    div.addEventListener('click', onClick);
+    if (onClick) div.addEventListener('click', onClick);
     this._div = div;
     // Panes are missing when the map failed to load (for example a rejected API key).
-    this.getPanes()?.overlayMouseTarget.appendChild(div);
+    this.getPanes()?.[pane].appendChild(div);
   };
 
   overlay.draw = function () {
@@ -125,15 +131,15 @@ function createPriceOverlay(
 
 type PriceOverlay = ReturnType<typeof createPriceOverlay>;
 
-/** Pins are grouped only when their pills would actually overlap (about one pill wide, one pill tall). */
-const OVERLAP_X_PX = 72;
-const OVERLAP_Y_PX = 30;
+/** Pins are grouped only when their pills would overlap (a group bubble is about 100px wide, one pill tall). */
+const OVERLAP_X_PX = 100;
+const OVERLAP_Y_PX = 38;
 /** From this zoom level on, every pin is shown individually. */
 const CLUSTER_MAX_ZOOM = 16;
 
 function clusterHtml(count: number, range: string, label: string) {
   const text = range ? `${count} · ${range}` : String(count);
-  return `<button type="button" dir="ltr" aria-label="${escapeHtml(label)}" class="price-marker relative after:absolute after:-inset-x-1 after:-inset-y-1.5 after:content-[''] flex min-h-8 items-center justify-center rounded-full border border-brand-200 bg-brand-50 px-3 text-[13px] font-semibold tabular-nums text-brand-800 shadow-[0_1px_4px_rgba(13,42,69,0.16)]">${escapeHtml(text)}</button>`;
+  return `<button type="button" dir="ltr" aria-label="${escapeHtml(label)}" class="price-marker relative after:absolute after:-inset-x-1 after:-inset-y-1.5 after:content-[''] flex min-h-[34px] items-center justify-center rounded-full border border-line bg-soft px-3 text-[15px] font-bold tabular-nums text-ink shadow-pin">${escapeHtml(text)}</button>`;
 }
 
 function compactNumber(n: number, lang: string) {
@@ -153,6 +159,7 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
   const mapRef = useRef<google.maps.Map | null>(null);
   const markersRef = useRef<Record<string, PriceOverlay>>({});
   const clustersRef = useRef<PriceOverlay[]>([]);
+  const areaLabelsRef = useRef<PriceOverlay[]>([]);
   const projectionHelperRef = useRef<google.maps.OverlayView | null>(null);
   const selectedIdRef = useRef(selectedSubletId);
   selectedIdRef.current = selectedSubletId;
@@ -164,7 +171,6 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
   const [isLocating, setIsLocating] = useState(false);
   const [isMapReady, setIsMapReady] = useState(false);
 
-  const t = translations[language];
   const copy = homeCopy(language);
   const { currency } = useCurrency();
   const currencyRef = useRef(currency);
@@ -226,6 +232,28 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
     });
   };
 
+  // Area names are never covered: a name is drawn only where it is clear of every
+  // pin and of the other names. The rest appear as the visitor zooms in.
+  const placeLabelsRef = useRef<() => void>(() => {});
+  placeLabelsRef.current = () => {
+    const zoom = mapRef.current?.getZoom() ?? 0;
+    const taken = [...Object.values(markersRef.current).filter(m => m._visible), ...clustersRef.current]
+      .map(m => m._div?.getBoundingClientRect())
+      .filter((r): r is DOMRect => !!r && r.width > 0);
+    const pad = 4;
+    areaLabelsRef.current.forEach(l => {
+      const d = l._div;
+      if (!d) return;
+      if (zoom < 12 || zoom > 16) { d.style.visibility = 'hidden'; return; }
+      d.style.display = '';
+      const r = d.getBoundingClientRect();
+      const clash = taken.some(p => p.right + pad > r.left && p.left - pad < r.right && p.bottom + pad > r.top && p.top - pad < r.bottom);
+      d.style.visibility = clash ? 'hidden' : 'visible';
+      if (!clash) taken.push(r);
+    });
+  };
+  const schedulePlaceLabels = () => requestAnimationFrame(() => requestAnimationFrame(() => placeLabelsRef.current()));
+
   // Initialize Google Maps
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return;
@@ -254,7 +282,15 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
       helper.onRemove = () => {};
       helper.setMap(mapRef.current);
       projectionHelperRef.current = helper;
-      mapRef.current.addListener('idle', () => reclusterRef.current());
+      mapRef.current.addListener('idle', () => { reclusterRef.current(); schedulePlaceLabels(); });
+
+      // Area names above the pins, readable at city and neighbourhood zoom.
+      const map = mapRef.current;
+      areaLabelsRef.current = MAP_AREA_LABELS.map(a =>
+        createPriceOverlay(new google.maps.LatLng(a.lat, a.lng), areaLabelHtml(language === 'he' ? a.he : a.en), map, null, 'floatPane'),
+      );
+      // Hidden until placed (after the first idle), so names never flash over pins.
+      areaLabelsRef.current.forEach(l => { if (l._div) l._div.style.visibility = 'hidden'; });
 
       if (!cancelled) {
         setIsMapReady(true);
@@ -268,6 +304,8 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
       markersRef.current = {};
       clustersRef.current.forEach(c => c.setMap(null));
       clustersRef.current = [];
+      areaLabelsRef.current.forEach(l => l.setMap(null));
+      areaLabelsRef.current = [];
       projectionHelperRef.current?.setMap(null);
       projectionHelperRef.current = null;
       userOverlayRef.current?.setMap(null);
@@ -291,7 +329,6 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
       }
     });
 
-    const now = Date.now();
     sublets.forEach(sublet => {
       if (!sublet.lat && !sublet.lng) return;
 
@@ -304,9 +341,8 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
       const priceText = convertedPrice !== null
         ? `${symbol}${convertedPrice.toLocaleString(intlLocale(language))}`
         : copy.pinNoPrice;
-      const fresh = freshness(sublet, language, now);
-      const label = [priceText, displayTitle(sublet, language, t.unknownLocation), fresh.label].join(', ');
-      const html = markerHtml(priceText, label, sublet.status === ListingStatus.TAKEN, isSelected, fresh.tier === 'new');
+      const label = [priceText, listingName(sublet, language)].join(', ');
+      const html = markerHtml(priceText, label, sublet.status === ListingStatus.TAKEN, isSelected);
 
       if (markersRef.current[sublet.id]) {
         markersRef.current[sublet.id].setHtml(html);
@@ -336,7 +372,16 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
     }
 
     reclusterRef.current();
-  }, [sublets, selectedSubletId, onMarkerClick, currency, isMapReady]);
+    schedulePlaceLabels();
+  }, [sublets, selectedSubletId, onMarkerClick, currency, isMapReady]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Area names follow the page language.
+  useEffect(() => {
+    areaLabelsRef.current.forEach((l, i) => {
+      const a = MAP_AREA_LABELS[i];
+      l.setHtml(areaLabelHtml(language === 'he' ? a.he : a.en));
+    });
+  }, [language, isMapReady]);
 
   // Pan to selected sublet
   useEffect(() => {
@@ -405,109 +450,70 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
   };
 
   const selectedSublet = selectedSubletId ? sublets.find(s => s.id === selectedSubletId) : null;
-  const popupTitle = selectedSublet
-    ? displayTitle(selectedSublet, language, t.unknownLocation)
-    : '';
-  const popupBeds = selectedSublet ? displayBedrooms(selectedSublet) : null;
-  const popupFresh = selectedSublet ? freshness(selectedSublet, language) : null;
-  const popupPrice = selectedSublet ? priceDisplay(selectedSublet) : 'none';
-  const popupImage = selectedSublet?.images
-    ?.filter(isDirectImageUrl)
-    .map(enhanceImageUrl)?.[0] ?? null;
+  const popupImage = selectedSublet?.images?.filter(isDirectImageUrl).map(enhanceImageUrl)?.[0] ?? null;
+  const popupName = selectedSublet ? listingName(selectedSublet, language) : '';
+  const popupPrice = selectedSublet && priceDisplay(selectedSublet) === 'ok'
+    ? formatPrice(selectedSublet.price, currency as CurrencyCode, language, selectedSublet.currency)
+    : null;
 
   return (
-    <div className="relative w-full h-full overflow-hidden bg-brand-50">
-      <div ref={mapContainerRef} className="w-full h-full z-0" />
+    <div className="relative h-full w-full overflow-hidden bg-sea">
+      <div ref={mapContainerRef} className="z-0 h-full w-full" />
 
-      <div className="absolute bottom-20 right-3 md:bottom-24 z-10">
+      <div className={`absolute end-3 z-10 ${selectedSublet ? 'bottom-36 md:bottom-6' : 'bottom-6'}`}>
         <button
+          type="button"
           onClick={handleLocate}
           disabled={isLocating}
-          className={`flex h-11 w-11 items-center justify-center rounded-xl border border-line bg-white text-brand-600 transition-colors hover:border-brand-200 ${isLocating ? 'opacity-50 cursor-not-allowed' : ''}`}
+          className="flex h-11 w-11 items-center justify-center rounded-control border border-line bg-white text-ink shadow-pin transition-colors hover:bg-soft disabled:cursor-not-allowed disabled:opacity-50"
           title={copy.findMyLocation}
           aria-label={copy.findMyLocation}
         >
           {isLocating ? (
-            <div className="w-5 h-5 border-2 border-brand-600 border-t-transparent rounded-full animate-spin" />
+            <span className="h-5 w-5 animate-spin rounded-full border-2 border-ink border-t-transparent" />
           ) : (
-            <NavigationIcon className="w-5 h-5" />
+            <NavigationIcon className="h-5 w-5" />
           )}
         </button>
       </div>
 
-      {/* ── Pin popup card (desktop only) ── */}
+      {/* Phone: the chosen pin's place, at the foot of the map. Wider screens highlight its card in the list. */}
       {selectedSublet && (
-        <div className={`hidden md:block absolute bottom-10 left-1/2 -translate-x-1/2 z-20 w-80 transition-all duration-300`}>
-          <div className="overflow-hidden rounded-2xl border border-line bg-white shadow-[0_12px_32px_rgba(17,26,36,0.16)]">
-
-            {/* Close */}
+        <div className="absolute inset-x-3 bottom-3 z-20 md:hidden">
+          <div className="relative flex overflow-hidden rounded-photo bg-white shadow-float">
+            <Link
+              href={`/listing/${selectedSublet.id}`}
+              className="flex min-w-0 flex-1 text-ink no-underline"
+              onClick={() => track('listing_open', { surface: 'map_popup' })}
+            >
+              <span className="block h-[112px] w-[112px] shrink-0 bg-soft">
+                {popupImage && (
+                  <img
+                    src={popupImage}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                    style={{ filter: 'saturate(.84) contrast(.97)' }}
+                    onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+                  />
+                )}
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 px-4 py-3 pe-12">
+                <span className="text-[17px] font-semibold leading-snug">{popupName}</span>
+                <span className="text-[17px] font-bold tabular-nums">{popupPrice ?? seaCopy(language).noPrice}</span>
+                <span className="text-[15px] text-mute">{cardDates(selectedSublet, language)}</span>
+              </span>
+            </Link>
             <button
               type="button"
               onClick={onDeselect}
-              className="absolute end-1 top-1 z-30 flex h-11 w-11 items-center justify-center rounded-full text-ink-soft transition-colors hover:text-ink"
+              className="absolute end-0 top-0 flex h-11 w-11 items-center justify-center text-mute hover:text-ink"
               aria-label={copy.close}
             >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
-
-            <Link
-              href={`/listing/${selectedSublet.id}`}
-              className="flex"
-              onClick={() => track('listing_open', { surface: 'map_popup', tier: popupFresh?.tier })}
-            >
-
-              {/* Photo */}
-              <div className="h-28 w-28 shrink-0 overflow-hidden bg-brand-50">
-                {popupImage ? (
-                  <img
-                    src={popupImage}
-                    alt={popupTitle}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                    onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center text-brand-700" aria-hidden="true">
-                    <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                    </svg>
-                  </div>
-                )}
-              </div>
-
-              {/* Info */}
-              <div className="flex min-w-0 flex-1 flex-col gap-1 p-3 pe-11">
-                {popupFresh && <FreshnessPill freshness={popupFresh} />}
-                {popupPrice === 'ok' ? (
-                  <p className="text-base font-bold leading-tight tabular-nums text-ink">
-                    {formatPrice(selectedSublet.price, currency as import('../types').CurrencyCode, language, selectedSublet.currency)}
-                    <span className="ms-1 text-xs font-medium text-muted">{copy.perMonth}</span>
-                  </p>
-                ) : (
-                  <p className="text-sm font-semibold text-ink-soft">{popupPrice === 'none' ? copy.priceOnRequest : copy.priceUnclear}</p>
-                )}
-                <p className="truncate text-[15px] font-semibold text-ink">{popupTitle}</p>
-                {selectedSublet.sourceUrl && !selectedSublet.ownerId && (
-                  <p className="truncate text-xs text-muted">{copy.viaFacebookGroup}</p>
-                )}
-                {popupBeds !== null && (
-                  <p className="flex items-center gap-1 text-xs text-ink-soft">
-                    <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M3 12h18M3 12V8a2 2 0 012-2h14a2 2 0 012 2v4M3 12v5a1 1 0 001 1h16a1 1 0 001-1v-5" />
-                    </svg>
-                    {popupBeds} {popupBeds !== 1 ? t.bedrooms : t.bedroom}
-                  </p>
-                )}
-                <span className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-brand-700">
-                  {copy.viewListing}
-                  <svg className="w-3 h-3 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                  </svg>
-                </span>
-              </div>
-            </Link>
           </div>
         </div>
       )}

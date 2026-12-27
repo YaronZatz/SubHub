@@ -1,5 +1,5 @@
 import type { Sublet } from '@/types';
-import { localizedCity, localizedNeighborhood } from '@/lib/locationUtils';
+import { areaName } from '@/lib/listingName';
 import { displayBedrooms, displayTitle } from '@/lib/listingDisplay';
 import { propertyTypeOf } from '@/lib/propertyType';
 import { freshness, relativeAge, postTime } from '@/lib/freshness';
@@ -35,16 +35,14 @@ export function kindLabel(s: Sublet, lang: string): string | null {
   }
 }
 
-/** Card name: the neighbourhood, or the city, in the page language. */
+/** The listing's area (neighbourhood or city) in the page language: the photo stand-in and the map focus. */
 export function cardName(s: Sublet, lang: string): string {
-  return localizedNeighborhood(s, lang) ?? localizedCity(s, lang) ?? displayTitle(s, lang);
+  return areaName(s, lang) ?? displayTitle(s, lang);
 }
 
-/** "Tel Aviv, 2 bedrooms" or "Florentin, studio": where, then what. */
+/** "Givatayim, 2 bedrooms" or "Florentin, studio": where, then what (design/screens/Map.html). */
 export function cardPlaceLine(s: Sublet, lang: string): string {
-  const nb = localizedNeighborhood(s, lang);
-  const city = localizedCity(s, lang);
-  const where = nb && city && nb !== city ? city : null;
+  const where = areaName(s, lang);
   const beds = displayBedrooms(s);
   const kind = kindLabel(s, lang);
   const what = beds !== null && propertyTypeOf(s) !== 'studio'

@@ -19,6 +19,13 @@ import { GoogleGenAI } from '@google/genai';
 import { adminDb } from '@/lib/firebase-admin';
 import { RateLimiter, clientKey } from '@/lib/rateLimit';
 
+
+/**
+ * Summary translations are saved on the listing only by the deployed site. A
+ * local `next dev` (which talks to the same Firestore) keeps them in memory, so
+ * running the site locally never writes to production data.
+ */
+const SAVE_TRANSLATIONS = process.env.NODE_ENV === 'production';
 const LANGUAGE_NAMES: Record<string, string> = {
   en: 'English',
   he: 'Hebrew', es: 'Spanish', fr: 'French', it: 'Italian',
@@ -72,7 +79,7 @@ export async function POST(req: NextRequest) {
 
   const cacheKey = `${listingId}:${targetLanguage}`;
   if (field === 'summary') {
-    const cached = data.summaryTranslations?.[targetLanguage];
+    const cached = data.summaryTranslations?.[targetLanguage] ?? (SAVE_TRANSLATIONS ? null : originalCache.get(`summary:${cacheKey}`));
     if (typeof cached === 'string' && cached) return json({ translation: cached });
   } else {
     const cached = originalCache.get(cacheKey);
@@ -96,13 +103,13 @@ export async function POST(req: NextRequest) {
     const translation = response.text?.trim() || null;
     if (!translation) return json({ error: 'Translation unavailable' }, 502);
 
-    if (field === 'summary') {
+    if (field === 'summary' && SAVE_TRANSLATIONS) {
       adminDb.collection('listings').doc(listingId).update({
         [`summaryTranslations.${targetLanguage}`]: translation,
       }).catch(err => console.warn('[/api/translate] cache write failed:', err));
     } else {
       if (originalCache.size >= ORIGINAL_CACHE_MAX) originalCache.clear();
-      originalCache.set(cacheKey, translation);
+      originalCache.set(field === 'summary' ? `summary:${cacheKey}` : cacheKey, translation);
     }
     return json({ translation });
   } catch (err) {

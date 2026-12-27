@@ -30,10 +30,12 @@ function NavLink({ href, current, children }: { href: string; current: boolean; 
   );
 }
 
-export default function WebNavbar({ showMobileTabBar = true, showLocale = true }: {
+export default function WebNavbar({ showMobileTabBar = true, showLocale = true, overPhoto = false }: {
   showMobileTabBar?: boolean;
   /** Language and currency pickers. Pages with the new footer pass false: they are there. */
   showLocale?: boolean;
+  /** Home: the header sits on the city photo, with no background of its own. */
+  overPhoto?: boolean;
 } = {}) {
   const { user } = useAuth();
   const { language } = useLanguage();
@@ -45,8 +47,8 @@ export default function WebNavbar({ showMobileTabBar = true, showLocale = true }
 
   return (
     <>
-      <header className="relative z-40 w-full bg-bg text-ink">
-        <div className="flex flex-wrap items-center gap-x-7 px-[clamp(20px,4vw,56px)] py-3.5">
+      <header className={`relative z-40 w-full text-ink ${overPhoto ? 'bg-transparent' : 'bg-bg'}`}>
+        <div className={`mx-auto flex max-w-[1280px] flex-wrap items-center gap-x-7 px-[clamp(20px,4vw,56px)] ${overPhoto ? 'py-5' : 'py-3.5'}`}>
           <Link href="/" className="me-auto inline-flex min-h-11 items-center no-underline" aria-label="SubHub">
             <Logo />
           </Link>

@@ -2,10 +2,10 @@
 
 // Component sheet for the "Sea mist" redesign. Development only: the .dev.tsx
 // extension is a page only under `next dev` (next.config.mjs), so production
-// builds leave it out. Not linked from anywhere. The sample listings below are
-// made up for this sheet and never shown on the site.
+// builds leave it out. Not linked from anywhere. The listing cards show real listings,
+// read the same public way the site reads them: no made-up data.
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import WebNavbar from '@/components/web/WebNavbar';
 import SiteFooter from '@/components/shared/SiteFooter';
 import { Button, ButtonLink, buttonClass } from '@/components/ui/Button';
@@ -15,21 +15,9 @@ import DateStrip from '@/components/ui/DateStrip';
 import PlaceCard from '@/components/ui/PlaceCard';
 import Spinner, { LoadingBlock } from '@/components/ui/Spinner';
 import { dateStrip } from '@/lib/placeLines';
-import { ListingStatus, SubletType, type Sublet } from '@/types';
-
-const DAY = 86_400_000;
-const T0 = Date.UTC(2026, 11, 20);
-
-function sample(over: Partial<Sublet>): Sublet {
-  return {
-    id: 'sample', sourceUrl: '', originalText: '', price: 6750, currency: 'ILS',
-    startDate: '2027-01-15', endDate: '2027-05-31', location: '', lat: 0, lng: 0,
-    type: SubletType.ENTIRE, status: ListingStatus.AVAILABLE, createdAt: T0,
-    city: 'Tel Aviv', neighborhood: 'Florentin', property_type: 'entire',
-    parsedRooms: { bedrooms: 2 }, images: [],
-    ...over,
-  };
-}
+import type { Sublet } from '@/types';
+import { persistenceService } from '@/services/persistenceService';
+import { isDirectImageUrl } from '@/utils/imageUtils';
 
 const TEXT = {
   en: {
@@ -65,16 +53,11 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-function Sheet({ lang }: { lang: 'en' | 'he' }) {
+function Sheet({ lang, cards }: { lang: 'en' | 'he'; cards: Sublet[] }) {
   const t = TEXT[lang];
   const [kind, setKind] = useState<'entire' | 'room' | 'studio'>('entire');
   const [only, setOnly] = useState({ photos: true, price: false });
   const h2 = 'm-0 font-display text-[clamp(36px,4vw,54px)] leading-[1.08]';
-  const cards: Sublet[] = [
-    sample({ id: 'a', images: ['/og-image.png'] }),
-    sample({ id: 'b', neighborhood: undefined, price: 0, startDate: '', endDate: '', property_type: 'studio', parsedRooms: {} }),
-    sample({ id: 'c', neighborhood: 'Old North', createdAt: Date.now() - 40 * DAY, endDate: '', property_type: 'private_room', price: 3200 }),
-  ];
 
   return (
     <section dir={lang === 'he' ? 'rtl' : 'ltr'} lang={lang} className="flex flex-col gap-12 px-[clamp(20px,4vw,56px)] py-14">
@@ -138,9 +121,10 @@ function Sheet({ lang }: { lang: 'en' | 'he' }) {
       <div className="flex flex-col gap-6">
         <h2 className={h2}>{t.cards}</h2>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-7">
-          <PlaceCard sublet={cards[0]} language={lang} currency="ILS" now={Date.now()} selected />
-          <PlaceCard sublet={cards[1]} language={lang} currency="ILS" now={Date.now()} />
-          <PlaceCard sublet={cards[2]} language={lang} currency="ILS" now={Date.now()} note={t.mayBeTaken} />
+          {cards.length === 0 && <LoadingBlock className="h-[260px]" />}
+          {cards.map((s, i) => (
+            <PlaceCard key={s.id} sublet={s} language={lang} currency="ILS" now={Date.now()} selected={i === 0} note={i === 2 ? t.mayBeTaken : undefined} />
+          ))}
         </div>
       </div>
 
@@ -162,14 +146,25 @@ function Sheet({ lang }: { lang: 'en' | 'he' }) {
   );
 }
 
+/** Three real listings: one with photos, one with a single photo, one without a price if there is one. */
+function pickCards(list: Sublet[]): Sublet[] {
+  const photos = (s: Sublet) => (s.images ?? []).filter(isDirectImageUrl).length;
+  const rich = list.find(s => photos(s) >= 4 && s.price > 0);
+  const single = list.find(s => s !== rich && photos(s) === 1);
+  const noPrice = list.find(s => s !== rich && s !== single && !s.price);
+  return [rich, single, noPrice].filter((s): s is Sublet => !!s);
+}
+
 export default function ComponentsSheet() {
+  const [cards, setCards] = useState<Sublet[]>([]);
+  useEffect(() => { persistenceService.fetchListings().then(l => setCards(pickCards(l))).catch(() => setCards([])); }, []);
   return (
     <div className="min-h-screen bg-bg text-ink">
       <WebNavbar showMobileTabBar={false} showLocale={false} />
       <main>
-        <Sheet lang="en" />
+        <Sheet lang="en" cards={cards} />
         <div className="border-t border-line" />
-        <Sheet lang="he" />
+        <Sheet lang="he" cards={cards} />
       </main>
       <SiteFooter />
     </div>

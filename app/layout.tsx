@@ -90,17 +90,18 @@ export default async function RootLayout({
           <CurrencyProvider>
             <LanguageProvider>
             <SavedProvider>
+              {/* The consent message sits at the top of the page, in the flow, so it never covers anything. */}
               <PlatformWrapper
-                web={children}
+                web={<><ConsentBanner />{children}</>}
                 mobile={
                   <div className="fixed inset-0 flex flex-col overflow-hidden">
                     <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
+                      <ConsentBanner />
                       {children}
                     </div>
                   </div>
                 }
               />
-              <ConsentBanner />
             </SavedProvider>
             </LanguageProvider>
           </CurrencyProvider>

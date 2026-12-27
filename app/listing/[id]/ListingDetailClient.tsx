@@ -26,7 +26,10 @@ import { normalizeAmenities } from '@/utils/amenityHelpers';
 import { Sublet, ListingStatus, CurrencyCode } from '@/types';
 import { homeCopy } from '@/lib/homeCopy';
 import { seaCopy } from '@/lib/seaCopy';
-import { displayTitle, priceDisplay } from '@/lib/listingDisplay';
+import { priceDisplay } from '@/lib/listingDisplay';
+import { listingName } from '@/lib/listingName';
+import { quietSummary } from '@/lib/summaryText';
+import { amenityLine } from '@/lib/amenityWords';
 import { cardName, dateStrip, isoDate, kindLine, mayBeTaken, shortDay, sourceSentence } from '@/lib/placeLines';
 import { propertyTypeOf } from '@/lib/propertyType';
 import { CITIES, isInCity } from '@/lib/areas/cities';
@@ -283,15 +286,17 @@ export default function ListingDetailClient({
     ListingStatus.FILLED, ListingStatus.DELETED, ListingStatus.TAKEN, ListingStatus.EXPIRED,
   ].includes(sublet.status);
 
-  const title = sublet ? displayTitle(sublet, lang) : '';
-  const titleDir = contentTextDir(title || null);
+  // A calm name from the public facts (lib/listingName.ts), in the page language.
+  const title = sublet ? listingName(sublet, lang) : '';
   const area = sublet ? cardName(sublet, lang) : '';
   const kind = sublet ? kindLine(sublet, lang) : null;
 
   // Collected listings show the summary, never the post. What owners write on
   // SubHub is theirs to show in full.
   const ownText = sublet?.ownerId ? sublet.originalText?.trim() || null : null;
-  const summaryText = translatedSummary ?? (inLanguage(sublet?.ai_summary, lang) ? sublet?.ai_summary ?? null : null);
+  const rawSummary = translatedSummary ?? (inLanguage(sublet?.ai_summary, lang) ? sublet?.ai_summary ?? null : null);
+  // Sales words ("Charming", "Stunning") are dropped at display time where the sentence still reads well.
+  const summaryText = rawSummary ? quietSummary(rawSummary, lang) : null;
   const description = ownText ?? summaryText;
   const descriptionDir = contentTextDir(description);
 
@@ -321,8 +326,9 @@ export default function ListingDetailClient({
     amenities.furnished === true ? { label: c.furnished, value: c.yes } : null,
     amenities.petFriendly === true || sublet.apartment_details?.is_pet_friendly === true ? { label: c.pets, value: c.petsAllowed } : null,
     amenities.utilitiesIncluded === true ? { label: c.bills, value: c.billsIncluded } : null,
-    kindOf === 'entire' || kindOf === 'studio' ? { label: c.roommates, value: c.roommatesNone }
-      : kindOf === 'private_room' || kindOf === 'shared_room' ? { label: c.roommates, value: c.roommatesShared } : null,
+    // "Entire place" already says there are no roommates: the row is only for rooms.
+    kindOf === 'private_room' || kindOf === 'shared_room' ? { label: c.roommates, value: c.roommatesShared } : null,
+    amenityLine(amenities, lang),
   ].filter((f): f is { label: string; value: string } => f !== null) : [];
 
   const source = sublet ? sourceSentence(sublet, lang, now) : null;
@@ -400,6 +406,7 @@ export default function ListingDetailClient({
           </Problem>
         ) : (
           <>
+            <div className="mx-auto max-w-[1280px]">
             <ListingGallery
               images={galleryImages}
               title={title}
@@ -411,7 +418,6 @@ export default function ListingDetailClient({
             <div className={`${PAD} pt-[clamp(28px,4vw,52px)]`}>
               <h1
                 className="m-0 mb-2 max-w-[22ch] font-display text-[clamp(40px,5vw,64px)] leading-[1.04] text-balance break-words text-ink"
-                dir={titleDir}
               >
                 {title}
               </h1>
@@ -486,6 +492,7 @@ export default function ListingDetailClient({
             </div>
 
             <SimilarPlaces sublet={sublet} language={lang} currency={currency} now={now} />
+            </div>
           </>
         )}
       </main>

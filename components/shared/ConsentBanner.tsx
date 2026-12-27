@@ -9,9 +9,8 @@ import { closeConsentSettings, setConsent, useConsent } from '@/lib/consent';
 import { watchConsentForAnalytics } from '@/lib/analytics';
 
 /**
- * Small, non-blocking analytics consent banner. Accept and Decline carry equal
+ * Small, non-blocking analytics consent message. Accept and Decline carry equal
  * weight. Shown until the visitor chooses; "Cookie settings" reopens it.
- * On phones it sits above the tab bar and the listing contact bar.
  */
 export default function ConsentBanner() {
   const { language } = useLanguage();
@@ -24,40 +23,45 @@ export default function ConsentBanner() {
   useEffect(() => { watchConsentForAnalytics(); }, []);
 
   // When reopened from a settings link, move focus here so keyboard users land on the choice.
-  useEffect(() => { if (reopened) firstButton.current?.focus(); }, [reopened]);
+  useEffect(() => {
+    if (!reopened) return;
+    firstButton.current?.scrollIntoView({ block: 'nearest' });
+    firstButton.current?.focus();
+  }, [reopened]);
 
   if (!showBanner) return null;
 
-  const button = 'flex min-h-11 flex-1 items-center justify-center rounded-xl border border-brand-900 bg-white px-4 text-[15px] font-semibold text-brand-900 transition-colors hover:bg-brand-900 hover:text-white';
+  const button = 'min-h-11 rounded-control border border-ink bg-transparent px-3.5 text-sm font-semibold text-ink transition-colors hover:bg-white';
 
+  // A quiet strip at the top of the page, in the normal flow: it pushes the page
+  // down instead of covering it, so the title, the price and the main button
+  // always stay visible. Accept and Decline look the same and sit side by side.
   return (
-    <section
-      role="region"
-      aria-label={copy.consentLabel}
-      className="fixed inset-x-3 bottom-[calc(88px+env(safe-area-inset-bottom))] z-[55] rounded-2xl border border-line bg-white p-4 shadow-[0_8px_30px_rgba(17,26,36,0.18)] md:inset-x-auto md:bottom-4 md:start-4 md:w-[400px]"
-    >
-      {reopened && (
-        <button
-          type="button"
-          onClick={closeConsentSettings}
-          aria-label={copy.close}
-          className="absolute end-1 top-1 flex h-11 w-11 items-center justify-center rounded-full text-ink-soft hover:bg-brand-50"
-        >
-          <X className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
-        </button>
-      )}
-      <p className={`text-sm leading-relaxed text-ink ${reopened ? 'pe-9' : ''}`}>
-        {copy.consentText}{' '}
-        <Link href="/privacy" className="font-semibold text-brand-700 underline underline-offset-2">{copy.consentPrivacyLink}</Link>
-      </p>
-      {reopened && <p className="mt-1 text-sm text-ink-soft">{copy.consentCurrent(choice === 'granted')}</p>}
-      <div className="mt-3 flex gap-2">
-        <button ref={firstButton} type="button" onClick={() => setConsent('granted')} className={button}>
-          {copy.consentAccept}
-        </button>
-        <button type="button" onClick={() => setConsent('denied')} className={button}>
-          {copy.consentDecline}
-        </button>
+    <section role="region" aria-label={copy.consentLabel} className="bg-soft text-ink">
+      <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-x-5 gap-y-1.5 px-[clamp(20px,4vw,56px)] py-2">
+        <p className="min-w-0 flex-[1_1_320px] text-sm leading-snug">
+          {copy.consentText}{' '}
+          <Link href="/privacy" className="font-semibold text-ink underline underline-offset-2">{copy.consentPrivacyLink}</Link>
+          {reopened && <span className="text-mute"> {copy.consentCurrent(choice === 'granted')}</span>}
+        </p>
+        <div className="flex items-center gap-2">
+          <button ref={firstButton} type="button" onClick={() => setConsent('granted')} className={button}>
+            {copy.consentAccept}
+          </button>
+          <button type="button" onClick={() => setConsent('denied')} className={button}>
+            {copy.consentDecline}
+          </button>
+          {reopened && (
+            <button
+              type="button"
+              onClick={closeConsentSettings}
+              aria-label={copy.close}
+              className="flex h-11 w-11 items-center justify-center rounded-full text-mute hover:bg-white hover:text-ink"
+            >
+              <X className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </div>
     </section>
   );
