@@ -29,7 +29,7 @@ export async function POST(req: Request) {
 
     for (const snap of results) {
       for (const doc of snap.docs) {
-        batch.update(doc.ref, { status: 'active', updatedAt: Date.now() });
+        batch.update(doc.ref, { status: 'active' }); // updatedAt is not public on collected listings
         updated++;
       }
     }

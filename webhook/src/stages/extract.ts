@@ -19,6 +19,7 @@ import {
   EXTRACT_MODEL,
 } from '../prompts/extract-v1.js';
 import type { GeminiExtractionResponse, GeminiCallLog, ExtractionConfidence } from '../types.js';
+import { postTextFor, listingView, writeListing } from '../privateFields.js';
 
 const GEMINI_API_KEY = defineSecret('GEMINI_API_KEY');
 const EXTRACTOR_VERSION = 'v1.0';
@@ -39,14 +40,16 @@ export const extractStage = onDocumentWritten(
 
     const listingRef = event.data!.after.ref;
     const listingId = event.params['listingId'];
-    const text: string = typeof after['original_text'] === 'string' ? after['original_text'] : '';
-    const groupName: string | undefined = typeof after['group_name'] === 'string'
-      ? after['group_name']
+    const text = await postTextFor(db, listingId, after);
+    // group_name is private (allowlist): read it with the private fields.
+    const view = await listingView(db, listingId, after);
+    const groupName: string | undefined = typeof view['group_name'] === 'string'
+      ? view['group_name']
       : undefined;
 
     if (!text) {
       console.warn(`[Extract] listing ${listingId}: no text, rejecting`);
-      await listingRef.update({ pipeline_stage: 'rejected', decision_reason: 'no_text' });
+      await writeListing(db, listingRef, after, { pipeline_stage: 'rejected', decision_reason: 'no_text' });
       return;
     }
 
@@ -78,7 +81,7 @@ export const extractStage = onDocumentWritten(
       parsed = sanitizeExtractionResponse(parsed);
     } catch (err) {
       console.error(`[Extract] listing ${listingId}: Gemini call failed`, err);
-      await listingRef.update({ pipeline_stage: 'rejected', decision_reason: 'gemini_error' });
+      await writeListing(db, listingRef, after, { pipeline_stage: 'rejected', decision_reason: 'gemini_error' });
       return;
     }
 
@@ -100,7 +103,7 @@ export const extractStage = onDocumentWritten(
     // Reject if extraction_confidence is 'none' (no usable location)
     if (parsed.extraction_confidence === 'none') {
       console.log(`[Extract] listing ${listingId}: extraction_confidence=none, rejecting`);
-      await listingRef.update({
+      await writeListing(db, listingRef, after, {
         pipeline_stage: 'rejected',
         decision_reason: `no_location: ${parsed.extraction_notes ?? 'extraction_confidence=none'}`,
         extraction_confidence: 'none',
@@ -145,7 +148,8 @@ export const extractStage = onDocumentWritten(
       ai_summary: parsed.ai_summary ?? '',
     };
 
-    await listingRef.update(stripNullValues(updates));
+    // Fields not on the public allowlist (notes, landmarks, versions...) go to listing_private.
+    await writeListing(db, listingRef, after, stripNullValues(updates));
     console.log(`[Extract] listing ${listingId}: extraction_confidence=${parsed.extraction_confidence}, city=${parsed.city}, street=${parsed.street}`);
   }
 );
@@ -172,7 +176,7 @@ function buildExtractionSchema(): object {
       is_flexible: { type: Type.BOOLEAN },
       duration: { type: Type.STRING },
       immediate_availability: { type: Type.BOOLEAN },
-      type: { type: Type.STRING },
+      type: { type: Type.STRING, enum: ['Entire Place', 'Room in Shared', 'Studio'] },
       property_type: { type: Type.STRING, enum: ['entire', 'studio', 'private_room', 'shared_room', 'unknown'] },
       rooms: {
         type: Type.OBJECT,

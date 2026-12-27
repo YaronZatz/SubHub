@@ -15,16 +15,6 @@ interface ListingCarouselProps {
 
 const SWIPE_THRESHOLD = 50;
 
-/** Generate a deterministic color from a string */
-function hashColor(str: string): string {
-  let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    hash = str.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  const hue = Math.abs(hash) % 360;
-  return `hsl(${hue}, 45%, 55%)`;
-}
-
 const PLACEHOLDER_ICONS = [
   // House/Home icon
   'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6',
@@ -152,11 +142,10 @@ const ListingCarousel: React.FC<ListingCarouselProps> = ({
 
   // Placeholder for when no valid images are available, or when all failed to load
   if (!hasImages || allImagesFailed) {
-    const color1 = hashColor(id);
-    const color2 = hashColor(id + '-2');
     const iconPath = PLACEHOLDER_ICONS[Math.abs(id.split('').reduce((a, c) => a + c.charCodeAt(0), 0)) % PLACEHOLDER_ICONS.length];
 
     const handleViewPhotos = (e: React.MouseEvent) => {
+      e.preventDefault();
       e.stopPropagation();
       if (sourceUrl) {
         window.open(sourceUrl, '_blank', 'noopener');
@@ -166,44 +155,27 @@ const ListingCarousel: React.FC<ListingCarouselProps> = ({
     return (
       <div
         ref={containerRef}
-        className={`relative overflow-hidden ${aspectRatio} ${className}`}
-        style={{ background: `linear-gradient(135deg, ${color1}, ${color2})` }}
-        onClick={(e) => e.stopPropagation()}
-        onDoubleClick={(e) => e.stopPropagation()}
+        className={`relative overflow-hidden bg-brand-50 ${aspectRatio} ${className}`}
       >
-        <div className="absolute inset-0 flex flex-col items-center justify-center text-white/80">
-          <svg className="w-12 h-12 mb-2 opacity-60" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-brand-700">
+          <svg className="h-10 w-10" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" d={iconPath} />
           </svg>
-          {photoCount > 0 && sourceUrl ? (
+          {sourceUrl ? (
             <button
+              type="button"
               onClick={handleViewPhotos}
-              className="mt-1 flex items-center gap-1.5 bg-white/20 hover:bg-white/30 backdrop-blur-sm text-white text-xs font-bold px-3 py-1.5 rounded-full transition-all active:scale-95"
+              className="relative z-10 flex min-h-11 items-center gap-1.5 rounded-full border border-line-strong bg-white px-3.5 text-[13px] font-semibold text-ink transition-colors hover:border-brand-600"
             >
-              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-              </svg>
-              {copy.photosOnFacebook(photoCount)}
-            </button>
-          ) : sourceUrl ? (
-            <button
-              onClick={handleViewPhotos}
-              className="mt-1 flex items-center gap-1.5 bg-white/20 hover:bg-white/30 backdrop-blur-sm text-white text-xs font-bold px-3 py-1.5 rounded-full transition-all active:scale-95"
-            >
-              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
               </svg>
-              {copy.viewOnFacebook}
+              {photoCount > 0 ? copy.photosOnFacebook(photoCount) : copy.viewOnFacebook}
             </button>
           ) : (
-            <span className="text-[10px] font-bold uppercase tracking-widest opacity-50">{copy.noPhotos}</span>
+            <span className="text-[13px] font-medium text-ink-soft">{copy.noPhotos}</span>
           )}
         </div>
-        {/* Subtle pattern overlay */}
-        <div className="absolute inset-0 opacity-10" style={{
-          backgroundImage: 'radial-gradient(circle at 1px 1px, white 1px, transparent 0)',
-          backgroundSize: '20px 20px',
-        }} />
       </div>
     );
   }
@@ -230,10 +202,9 @@ const ListingCarousel: React.FC<ListingCarouselProps> = ({
           failedImages.has(i) ? (
             <div
               key={i}
-              className="w-full h-full shrink-0 flex items-center justify-center"
-              style={{ background: `linear-gradient(135deg, ${hashColor(id)}, ${hashColor(id + '-2')})` }}
+              className="w-full h-full shrink-0 flex items-center justify-center bg-brand-50"
             >
-              <svg className="w-10 h-10 text-white/40" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+              <svg className="w-10 h-10 text-brand-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
               </svg>
             </div>
@@ -255,22 +226,30 @@ const ListingCarousel: React.FC<ListingCarouselProps> = ({
       {images.length > 1 && (
         <>
           <button
+            type="button"
             onClick={prev}
             onDoubleClick={(e) => e.stopPropagation()}
-            className="absolute left-2 top-1/2 -translate-y-1/2 p-1.5 rounded-full bg-white/70 backdrop-blur-md text-slate-800 opacity-0 group-hover:opacity-100 transition-all hover:bg-white active:scale-90 z-10 shadow-sm"
+            aria-label={copy.previousPhoto}
+            className="absolute start-1 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
           >
-            <ChevronLeftIcon className="w-4 h-4" />
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-ink shadow-[0_1px_4px_rgba(13,42,69,0.2)]">
+              <ChevronLeftIcon className="h-4 w-4 rtl:rotate-180" />
+            </span>
           </button>
           <button
+            type="button"
             onClick={next}
             onDoubleClick={(e) => e.stopPropagation()}
-            className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-full bg-white/70 backdrop-blur-md text-slate-800 opacity-0 group-hover:opacity-100 transition-all hover:bg-white active:scale-90 z-10 shadow-sm"
+            aria-label={copy.nextPhoto}
+            className="absolute end-1 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
           >
-            <ChevronRightIcon className="w-4 h-4" />
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-ink shadow-[0_1px_4px_rgba(13,42,69,0.2)]">
+              <ChevronRightIcon className="h-4 w-4 rtl:rotate-180" />
+            </span>
           </button>
 
           {/* Progress Dots */}
-          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1.5 z-10">
+          <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1.5 z-10" aria-hidden="true">
             {images.map((_, i) => (
               <div 
                 key={i}
@@ -285,8 +264,8 @@ const ListingCarousel: React.FC<ListingCarouselProps> = ({
 
       {/* Badge */}
       {images.length > 1 && (
-        <div className="absolute bottom-3 right-3 bg-black/40 backdrop-blur-md text-white text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-widest z-10">
-          {index + 1} / {images.length}
+        <div className="pointer-events-none absolute bottom-2.5 end-2.5 z-10 rounded-md bg-white px-1.5 text-xs font-semibold tabular-nums text-ink">
+          {copy.photoPosition(index + 1, images.length)}
         </div>
       )}
     </div>

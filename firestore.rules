@@ -9,15 +9,27 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Server only (admin SDK): full post text, phone numbers and poster identifiers of
+    // collected posts (lib/privateFields.ts), and the hashed blocklist of posts removed at
+    // the poster's request (lib/blocklist.ts). No client may read or write them.
+    // Everything not matched here (raw_posts, gemini_calls, ...) is denied as well.
+    match /listing_private/{docId} {
+      allow read, write: if false;
+    }
+    match /removed_posts/{docId} {
+      allow read, write: if false;
+    }
+
     // Per-user saved listings
     match /saved_listings/{docId} {
       // get: only the owning user can read their own doc
       allow get: if request.auth != null
                  && resource.data.userId == request.auth.uid;
 
-      // list: any authenticated user can execute a query
-      // (clients always query with where('userId','==',uid) — enforced by app code)
-      allow list: if request.auth != null;
+      // list: only queries limited to the caller's own docs
+      // (services/savedService.ts queries where('userId', '==', uid))
+      allow list: if request.auth != null
+                  && resource.data.userId == request.auth.uid;
 
       // create: userId field must match the authenticated caller
       allow create: if request.auth != null
@@ -26,6 +38,23 @@ service cloud.firestore {
       // delete: only the owning user can delete
       allow delete: if request.auth != null
                     && resource.data.userId == request.auth.uid;
+    }
+
+    // Instant alerts early list: one doc per user and search (services/alertsService.ts).
+    // Users write and read only their own; the server reads all with the admin SDK.
+    match /alert_requests/{docId} {
+      allow get, delete: if request.auth != null
+                         && resource.data.userId == request.auth.uid;
+
+      allow create, update: if request.auth != null
+                            && docId.matches(request.auth.uid + '_[a-z0-9]+')
+                            && request.resource.data.userId == request.auth.uid
+                            && request.resource.data.keys().hasOnly([
+                                 'userId', 'city', 'area', 'type', 'minPrice', 'maxPrice',
+                                 'startDate', 'endDate', 'minRooms', 'query', 'language', 'createdAt'])
+                            && (request.resource.data.query == null
+                                || (request.resource.data.query is string && request.resource.data.query.size() <= 200))
+                            && request.resource.data.createdAt == request.time;
     }
   }
 }

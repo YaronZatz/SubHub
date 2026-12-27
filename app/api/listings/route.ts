@@ -12,6 +12,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { adminDb, adminAuth, adminStorage } from '@/lib/firebase-admin';
+import { ownerFields } from '@/lib/ownerListing';
 
 async function uploadBase64Images(base64Images: string[], listingId: string): Promise<string[]> {
   const bucket = adminStorage.bucket();
@@ -61,19 +62,23 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const { id, images, ...data } = listing;
+    const images: string[] = Array.isArray(listing.images) ? listing.images : [];
     const now = Date.now();
-    const docId = `user_${uid}_${now}`;
+    // Photos go under the listing's own ID (listings/{id}/), so deleting the listing finds them.
+    const docRef = adminDb.collection('listings').doc();
 
     // Upload base64 images to Firebase Storage, get back public URLs
-    const imageUrls: string[] = images?.length
-      ? await uploadBase64Images(images, docId)
+    const imageUrls: string[] = images.length
+      ? await uploadBase64Images(images, docRef.id)
       : [];
 
+    // Only the fields an owner may set (lib/ownerListing.ts); everything else is set here.
     // postedAt is required by the Firestore query (orderBy('postedAt', 'desc')).
     // Documents missing this field are silently excluded from query results.
-    const docRef = await adminDb.collection('listings').add({
-      ...data,
+    await docRef.set({
+      ...ownerFields(listing),
+      ...(typeof listing.authorName === 'string' ? { authorName: listing.authorName.slice(0, 80) } : {}),
+      status: 'active',
       images: imageUrls,
       photoCount: imageUrls.length,
       ownerId: uid,

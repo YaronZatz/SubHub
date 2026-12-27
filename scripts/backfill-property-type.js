@@ -90,6 +90,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   // orderBy matches the existing (status, createdAt desc) composite index.
   if (!ALL_ACTIVE) query = query.where('createdAt', '>', Date.now() - MAX_AGE_DAYS * DAY).orderBy('createdAt', 'desc');
   const snap = await query.get();
+  // Post text is server only (listing_private); older listings may still carry it publicly.
+  const privText = new Map((await db.collection('listing_private').get()).docs
+    .map(p => [p.id, p.get('original_text') || p.get('originalText') || '']));
+  const textOf = doc => doc.data().originalText || doc.data().original_text || privText.get(doc.id) || '';
 
   const inScope = snap.docs.filter(doc => {
     if (ALL_ACTIVE) return true;
@@ -99,13 +103,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const alreadyTyped = inScope.filter(doc => VALID.includes(doc.data().property_type));
   const targets = inScope
     .filter(doc => FORCE || !VALID.includes(doc.data().property_type))
-    .filter(doc => (doc.data().originalText || doc.data().original_text || '').trim())
+    .filter(doc => textOf(doc).trim())
     .slice(0, LIMIT);
   const noText = inScope.length - alreadyTyped.length - targets.length;
 
   const legacy = {};
   targets.forEach(doc => { const t = String(doc.data().type ?? '(missing)').slice(0, 30); legacy[t] = (legacy[t] || 0) + 1; });
-  const chars = targets.reduce((n, doc) => n + Math.min(4000, (doc.data().originalText || doc.data().original_text || '').length), 0);
+  const chars = targets.reduce((n, doc) => n + Math.min(4000, textOf(doc).length), 0);
   const estInputTokens = Math.round((chars + targets.length * 900) / 3.5); // post text + instructions
 
   console.log(`Scope: ${ALL_ACTIVE ? 'all active listings' : 'currently available listings'}`);
@@ -128,7 +132,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   for (const [i, doc] of targets.entries()) {
     const d = doc.data();
     try {
-      const value = await classify(d.originalText || d.original_text);
+      const value = await classify(textOf(doc));
       await doc.ref.update({ property_type: value, property_type_source: 'backfill-2026-10' });
       results[value] = (results[value] || 0) + 1;
       console.log(`[${i + 1}/${targets.length}] ${doc.id} ${String(d.type).slice(0, 20)} -> ${value}`);

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import FeedError from '@/components/listing/FeedError';
 import Link from 'next/link';
 import WebNavbar from '@/components/web/WebNavbar';
 import SiteFooter from '@/components/shared/SiteFooter';
@@ -58,11 +59,19 @@ export default function CityPageClient({ slug }: { slug: string }) {
       .then(r => (r.ok ? r.json() : Promise.reject(r.status)))
       .then((d: CityBrowseResponse) => { if (!cancelled) setBrowse(d); })
       .catch(() => { if (!cancelled) setBrowseError(true); });
-    persistenceService.fetchListingsByCity(city.firestoreCity, 20)
-      .then(l => { if (!cancelled) setFresh(l); })
-      .catch(() => { if (!cancelled) setFresh([]); });
     return () => { cancelled = true; };
-  }, [slug, city.firestoreCity]);
+  }, [slug]);
+
+  // "Just added": a failed load shows an error with Try again, never an empty row.
+  const [freshError, setFreshError] = useState(false);
+  const [freshAttempt, setFreshAttempt] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    persistenceService.fetchListingsByCity(city.firestoreCity, 20)
+      .then(l => { if (!cancelled) { setFresh(l); setFreshError(false); } })
+      .catch(() => { if (!cancelled) setFreshError(true); });
+    return () => { cancelled = true; };
+  }, [city.firestoreCity, freshAttempt]);
 
   const cityName = language === 'he' ? city.he : city.en;
 
@@ -104,7 +113,15 @@ export default function CityPageClient({ slug }: { slug: string }) {
           </>
         )}
 
-        {fresh && fresh.length > 0 && (
+        {freshError && (
+          <FeedError
+            language={language}
+            onRetry={() => { setFreshError(false); setFreshAttempt(n => n + 1); }}
+            className="rounded-2xl border border-line py-8"
+          />
+        )}
+
+        {!freshError && fresh && fresh.length > 0 && (
           <CityCarousel
             title={copy.justAddedTitle}
             seeAllLabel={copy.seeAllOnMap}

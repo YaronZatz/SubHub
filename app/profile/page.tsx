@@ -15,6 +15,7 @@ import { ListingStatus } from '@/types';
 import EditListingModal from '@/components/EditListingModal';
 import ListingActionMenu from '@/components/ListingActionMenu';
 import Toast from '@/components/shared/Toast';
+import { intlLocale } from '@/lib/languages';
 
 function ProfileContent() {
   const { user, logout } = useAuth();
@@ -51,7 +52,7 @@ function ProfileContent() {
     .join('')
     .toUpperCase();
 
-  const memberSince = new Date(user.createdAt).toLocaleDateString(language === 'he' ? 'he' : 'en', {
+  const memberSince = new Date(user.createdAt).toLocaleDateString(intlLocale(language), {
     month: 'long',
     year: 'numeric',
   });

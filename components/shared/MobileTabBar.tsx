@@ -65,7 +65,7 @@ export default function MobileTabBar({ variant = 'fixed', onPostClick, onAuthReq
     'w-full bg-white border-t border-line flex md:hidden items-end justify-around';
   const navClass =
     variant === 'fixed'
-      ? `${navBase} fixed bottom-0 left-0 right-0 z-[9999]`
+      ? `${navBase} fixed bottom-0 left-0 right-0 z-40`
       : `${navBase} shrink-0`;
 
   return (

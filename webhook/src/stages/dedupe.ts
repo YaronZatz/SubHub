@@ -12,13 +12,20 @@
  * Outcomes:
  *   - Dup found: link raw_post to existing listing via listing_sources; set raw_post.pipeline_stage = 'deduped'
  *   - New post: create listings/{newId} with pipeline_stage = 'pending_extraction';
+ *               put the post text, phone numbers and author in listing_private/{newId}
+ *               (server only; listings are public);
  *               create listing_sources entry with is_canonical = true;
  *               set raw_post.pipeline_stage = 'deduped'
+ *
+ * Signals 2 and 3 read listing_private, and also the public listing fields that
+ * listings created before the migration (scripts/migrate-private-fields.mjs) still carry.
  */
 
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import type { ListingSource } from '../types.js';
+import { PRIVATE_COLLECTION, type ListingPrivate } from '../privateFields.js';
+import { splitListing } from '../listingFields.js';
 
 const db = getFirestore();
 
@@ -52,13 +59,12 @@ export const dedupeStage = onDocumentWritten(
 
     // ── Signal 2: same author + Jaccard similarity ─────────────────────────
     if (authorId) {
-      const authorListings = await db.collection('listings')
-        .where('author_id', '==', authorId)
-        .orderBy('createdAt', 'desc')
-        .limit(20)
-        .get();
+      const [privateMatches, legacyMatches] = await Promise.all([
+        db.collection(PRIVATE_COLLECTION).where('author_id', '==', authorId).limit(20).get(),
+        db.collection('listings').where('author_id', '==', authorId).limit(20).get(),
+      ]);
 
-      for (const doc of authorListings.docs) {
+      for (const doc of [...privateMatches.docs, ...legacyMatches.docs]) {
         const existingText: string = typeof doc.data()['original_text'] === 'string'
           ? doc.data()['original_text']
           : '';
@@ -73,12 +79,13 @@ export const dedupeStage = onDocumentWritten(
     // ── Signal 3: phone number match ────────────────────────────────────────
     for (const phone of phoneNumbers) {
       if (!phone) continue;
-      const phoneMatch = await db.collection('listings')
-        .where('phone_numbers', 'array-contains', phone)
-        .limit(1)
-        .get();
-      if (!phoneMatch.empty) {
-        const existingId = phoneMatch.docs[0].id;
+      const [privateMatch, legacyMatch] = await Promise.all([
+        db.collection(PRIVATE_COLLECTION).where('phone_numbers', 'array-contains', phone).limit(1).get(),
+        db.collection('listings').where('phone_numbers', 'array-contains', phone).limit(1).get(),
+      ]);
+      const match = privateMatch.docs[0] ?? legacyMatch.docs[0];
+      if (match) {
+        const existingId = match.id;
         console.log(`[Dedupe] raw_post ${postId}: dup by phone ${phone} → listing ${existingId}`);
         await linkDup(rawPostRef, postId, existingId, ['phone_number']);
         return;
@@ -93,14 +100,18 @@ export const dedupeStage = onDocumentWritten(
       canonical_post_id: postId,
       pipeline_stage: 'pending_extraction',
       source_url: after['source_url'] ?? null,
-      original_text: text,
       images_cdn: after['photo_urls'] ?? [],
-      author_id: authorId,
-      phone_numbers: phoneNumbers,
       group_name: after['group_name'] ?? null,
       contentHash: textHash,
       createdAt: now,
       status: 'pending',
+    };
+
+    const privateFields: ListingPrivate = {
+      original_text: text,
+      phone_numbers: phoneNumbers,
+      author_id: authorId,
+      createdAt: now,
     };
 
     const sourceEntry: ListingSource = {
@@ -111,8 +122,13 @@ export const dedupeStage = onDocumentWritten(
       created_at: now,
     };
 
+    // Only the public allowlist goes on the listing (group_name, canonical_post_id ... are private).
+    const { pub: publicListing, priv: privateListing } = splitListing(newListing, { owned: false });
+
     const batch = db.batch();
-    batch.set(newListingRef, newListing);
+    // Private fields first in the same batch: extractStage, triggered by the listing write, reads them.
+    batch.set(db.collection(PRIVATE_COLLECTION).doc(newListingRef.id), { ...privateListing, ...privateFields });
+    batch.set(newListingRef, publicListing);
     batch.set(db.collection('listing_sources').doc(), sourceEntry);
     batch.update(rawPostRef, {
       pipeline_stage: 'deduped',
@@ -147,11 +163,12 @@ async function linkDup(
     pipeline_stage: 'deduped',
     canonical_listing_id: existingListingId,
   });
-  // Bump lastSeenAt on the existing listing so we know it's still active
-  batch.update(db.collection('listings').doc(existingListingId), {
+  // Bump lastSeenAt so we know it's still active. Internal, so on the private record:
+  // writing the public listing would also wake every stage function for nothing.
+  batch.set(db.collection(PRIVATE_COLLECTION).doc(existingListingId), {
     lastSeenAt: new Date().toISOString(),
     dup_count: FieldValue.increment(1),
-  });
+  }, { merge: true });
   await batch.commit();
 }
 

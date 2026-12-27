@@ -13,7 +13,7 @@ import {
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-export type AuthModalReason = 'save' | 'contact' | 'general';
+export type AuthModalReason = 'save' | 'contact' | 'general' | 'alerts';
 
 interface AuthModalProps {
   onClose: () => void;

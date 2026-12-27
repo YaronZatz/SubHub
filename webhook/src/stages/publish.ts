@@ -19,6 +19,10 @@
 
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { getStorage } from 'firebase-admin/storage';
+import { getFirestore } from 'firebase-admin/firestore';
+import { writeListing } from '../privateFields.js';
+
+const db = getFirestore();
 import * as crypto from 'crypto';
 
 export const publishStage = onDocumentWritten(
@@ -60,7 +64,8 @@ export const publishStage = onDocumentWritten(
       needs_review: after['pin_status'] === 'approximate',
     };
 
-    await listingRef.update(updates);
+    // published_at and other internal fields go to listing_private (allowlist).
+    await writeListing(db, listingRef, after, updates);
     console.log(`[Publish] listing ${listingId}: published with pin_status=${after['pin_status']}, images=${permanentImages.length}/${cdnUrls.length} stored`);
   }
 );

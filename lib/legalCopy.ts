@@ -1,3 +1,6 @@
+import { fr } from './copy/fr/legal';
+import { ru } from './copy/ru/legal';
+
 // Copy for the legal pages (/privacy, /data-deletion, /data-deletion-instructions)
 // and the 404 page. Never mix languages: Hebrew strings use Hebrew words only.
 // Only "SubHub", email addresses and URLs stay in Latin script.
@@ -5,10 +8,10 @@
 // `translationNotice`. When changing a legal commitment, change both languages.
 
 /** Date the legal pages were last revised (shown as month + year). */
-export const LEGAL_LAST_UPDATED = new Date(Date.UTC(2026, 1, 1));
+export const LEGAL_LAST_UPDATED = new Date(Date.UTC(2026, 11, 22));
 
 function localeFor(language: string): string {
-  return language === 'he' ? 'he' : 'en';
+  return ['he', 'fr', 'ru'].includes(language) ? language : 'en';
 }
 
 /** "February 2026" / "פברואר 2026". UTC so server and client render the same text. */
@@ -22,6 +25,8 @@ export function formatFullDate(date: Date, language: string): string {
 }
 
 interface PolicySection {
+  /** 'cookies' marks the section that shows the "Change cookie choice" button. */
+  id?: string;
   title: string;
   items: { label: string; text: string }[];
 }
@@ -32,7 +37,7 @@ const en = {
   translationNotice: '',
 
   privacy: {
-    documentTitle: 'Privacy Policy — SubHub',
+    documentTitle: 'Privacy Policy · SubHub',
     title: 'Privacy Policy',
     lastUpdated: (date: string) => `Last updated: ${date}`,
     intro:
@@ -41,84 +46,113 @@ const en = {
       {
         title: '1. Information We Collect',
         items: [
-          { label: 'Account information', text: 'When you sign in with Google, Apple, or Facebook we receive your name, email address, and profile photo from that provider.' },
-          { label: 'Listing content', text: 'Text, photos, price, dates, and location information you submit when posting a sublet listing.' },
-          { label: 'Usage data', text: 'Pages viewed, search queries, and interaction events collected automatically to improve the service.' },
-          { label: 'Device & log data', text: 'Browser type, IP address, and timestamps recorded in server logs.' },
+          { label: 'Account information', text: 'When you sign in with Google or Facebook we receive your name, email address and profile photo from that provider. When you sign in with Apple we receive your name and your email address, or a private relay address if you choose to hide it. When you sign up with an email address and password, we store your name and email address; your password is handled by Firebase Authentication and we never see it.' },
+          { label: 'Listing content', text: 'Text, photos, price, dates and location you submit when posting a sublet listing, stored with your account ID and your display name. Posted listings are public, including your display name and any contact details you write in them.' },
+          { label: 'Saved listings', text: 'Listings you save are stored with your account ID so you can find them again.' },
+          { label: 'Saved searches and alert requests', text: 'If you join the listing alerts early list, we store the search you chose (city, area, place type, price range, dates, bedrooms and any search text) with your account ID, so we can tell you when alerts launch and later send the alerts you ask for. Your email address is not copied into it; it stays with your sign-in account.' },
+          { label: 'Usage data (only with your consent)', text: 'If you accept analytics cookies, Google Analytics records pages viewed and interactions such as opening a listing, opening the original post, contacting a poster, opening the alerts sheet or joining the alerts list. We never send names, email addresses or search text to Google Analytics.' },
+          { label: 'Device and log data', text: 'Our hosting provider records server logs with your IP address, browser type, the page requested and the time.' },
         ],
       },
       {
-        title: '2. How We Use Your Information',
+        title: '2. Posts We List from Facebook Groups',
         items: [
-          { label: 'Provide the service', text: 'Display your listings to other users and allow you to browse listings.' },
+          { label: 'Source', text: 'SubHub shows sublet offers that people post in public Facebook groups for sublets. A scraping service, Apify, collects new posts from these groups for us without logging in to Facebook, so it can only read what anyone can see without an account. We do not use the Facebook API, and we do not read private messages or profiles.' },
+          { label: 'What we store', text: 'For each post: the full text, any phone numbers written in it, the photos, the link to the post, the group name and the time it was collected. From the text, Google Gemini works out the price, dates, rooms, place type and location (city, area, street and house number when given), and writes a short title and summary. If the scraping service passes on the poster\'s name, we store it with the post. We do not store Facebook profile links or Facebook user IDs. The full text, phone numbers and poster\'s name are kept in a separate part of our database that only our server can read.' },
+          { label: 'Who can see it', text: 'Listing pages show the title, summary, photos, price, dates, area and a link to the original post. The full post text, phone numbers and poster\'s name are not shown on SubHub and cannot be read through its public interface; only our server can read them.' },
+          { label: 'Why', text: 'To bring sublet offers from many groups into one searchable map, and to spot the same offer posted more than once (we compare the text, the poster and phone numbers).' },
+          { label: 'How long', text: 'We do not yet delete posts automatically. A listing stops being shown when its end date has passed, but the stored post, its photos and internal processing records that contain its text are kept with no fixed end date, until we remove them.' },
+          { label: 'Removal without an account', text: 'If a post of yours is listed on SubHub and you want it removed, email us at the address under "Contact Us" with the link to the SubHub listing or to your Facebook post. You do not need a SubHub account. We remove the listing, the stored post and its reposts, the photos and the processing records, usually within 30 days. We also keep a coded fingerprint of the post\'s link and ID (not the link itself), so later scans skip it. A new post, even with the same text, has a new link; tell us and we will remove it too.' },
+        ],
+      },
+      {
+        title: '3. How We Use Your Information',
+        items: [
+          { label: 'Provide the service', text: 'Display listings, including the ones you post, and let you browse, save and search them.' },
           { label: 'Authentication', text: 'Verify your identity and maintain your login session.' },
-          { label: 'Communication', text: 'Send transactional emails such as listing confirmations or support responses.' },
-          { label: 'Improvement', text: 'Analyse usage patterns to fix bugs and improve features.' },
+          { label: 'Replies', text: 'Answer messages you send us.' },
+          { label: 'Listing alerts', text: 'Use your saved searches to tell you when listing alerts launch, and to send the alerts you ask for once they do.' },
+          { label: 'Improvement', text: 'With your consent, analyse usage patterns to fix bugs and improve features.' },
           { label: 'Legal compliance', text: 'Meet obligations under applicable law and respond to lawful requests.' },
         ],
       },
       {
-        title: '3. Third-Party Services',
+        title: '4. Third-Party Services',
         items: [
-          { label: 'Firebase (Google)', text: 'Authentication, database, and hosting. Data is stored in Google Cloud. See google.com/policies/privacy.' },
-          { label: 'Facebook Login', text: 'Optional sign-in method. We receive only your public profile and email. See facebook.com/policy.php.' },
+          { label: 'Firebase and Google Cloud (Google)', text: 'Sign-in, database, photo storage, hosting and server logs. Our database is stored in the United States. See policies.google.com/privacy.' },
           { label: 'Google Sign-In', text: 'Optional sign-in method. See policies.google.com/privacy.' },
-          { label: 'Apify', text: 'We use Apify to collect publicly available Facebook group posts. No personal data is sent to Apify beyond what is publicly visible.' },
+          { label: 'Sign in with Apple', text: 'Optional sign-in method. Apple sends us your name and your email address or a private relay address. See apple.com/legal/privacy.' },
+          { label: 'Facebook Login', text: 'Optional sign-in method. We receive your name, email address and profile photo. See facebook.com/policy.php.' },
+          { label: 'Google Gemini (Google)', text: 'We send the text of collected Facebook posts to Google\'s Gemini API to work out listing details and write titles and summaries, and we send listing summaries to it for translation. Photos and anything about visitors or account holders are not sent.' },
+          { label: 'Google Maps Platform (Google)', text: 'Maps on SubHub are Google Maps: your browser loads them from Google, which receives your IP address and the map area you view. To place collected posts on the map, our server sends the location written in the post (street, area, city) to the Google Geocoding API.' },
+          { label: 'OpenStreetMap Nominatim', text: 'When you post a listing, your browser sends the address you typed to the OpenStreetMap Nominatim service to find it on the map. See osmfoundation.org/wiki/Privacy_Policy.' },
+          { label: 'Google Analytics (Google)', text: 'Measures how SubHub is used, only after you accept analytics cookies. Google processes this data as our service provider; see policies.google.com/privacy. You can switch it off at any time under "Cookie settings".' },
+          { label: 'Apify', text: 'Collects posts from public Facebook groups for us (see section 2), without logging in to Facebook. We tell Apify which groups to read; we send it no data about our users and no Facebook login details.' },
+          { label: 'Exchange rates and flag images', text: 'Your browser loads currency exchange rates from exchangerate-api.com and flag images from flagcdn.com. These services receive your IP address.' },
         ],
       },
       {
-        title: '4. Data Sharing',
+        title: '5. Data Sharing',
         items: [
           { label: 'We do not sell your data', text: 'We never sell or rent your personal information to third parties.' },
-          { label: 'Service providers', text: 'We share data only with the infrastructure providers listed above, under strict data processing agreements.' },
+          { label: 'Service providers', text: 'We share data only with the service providers listed above, and only what each needs to do its part.' },
           { label: 'Legal requirements', text: 'We may disclose information if required by law, court order, or to protect the rights and safety of users.' },
         ],
       },
       {
-        title: '5. Data Retention',
+        title: '6. Data Retention',
         items: [
-          { label: 'Active accounts', text: 'We retain your data for as long as your account is active.' },
-          { label: 'Listings', text: 'Listings are retained until you delete them or your account is removed.' },
-          { label: 'Logs', text: 'Server logs are automatically purged after 90 days.' },
+          { label: 'Accounts', text: 'We keep your account data until you delete your account or ask us to.' },
+          { label: 'Listings you post', text: 'Kept until you delete them or your account is deleted. Deleting your account deletes them and their photos.' },
+          { label: 'Saved listings, saved searches and alert requests', text: 'Kept until you remove them or your account is deleted. Deleting your account deletes them.' },
+          { label: 'Posts collected from Facebook', text: 'Kept with no fixed end date at present; see section 2.' },
+          { label: 'Analytics data', text: 'Kept by Google Analytics for no more than 14 months, then deleted automatically.' },
+          { label: 'Server logs', text: 'Deleted automatically after 30 days.' },
         ],
       },
       {
-        title: '6. Your Rights',
+        title: '7. Your Rights',
         items: [
           { label: 'Access', text: 'You may request a copy of the personal data we hold about you.' },
-          { label: 'Correction', text: 'You may update your name or email through your account settings.' },
-          { label: 'Deletion', text: 'You may request deletion of your account and all associated data at any time.' },
+          { label: 'Correction', text: 'You can edit listings you posted on SubHub. To correct your name or email address, contact us.' },
+          { label: 'Deletion', text: 'You may request deletion of your account and all associated data at any time. If you signed in with Facebook, removing SubHub in your Facebook settings also asks us to delete it.' },
           { label: 'Portability', text: 'You may request your data in a structured, machine-readable format.' },
+          { label: 'Withdraw consent', text: 'You can change your analytics choice at any time under "Cookie settings". Declining switches analytics off and deletes the Google Analytics cookies and the stored last-visit time from your browser.' },
         ],
       },
       {
-        title: '7. Cookies',
+        id: 'cookies',
+        title: '8. Cookies and Local Storage',
         items: [
-          { label: 'Session cookies', text: 'Used to keep you logged in during a browsing session.' },
-          { label: 'No tracking cookies', text: 'We do not use advertising or cross-site tracking cookies.' },
+          { label: 'Essential (always on)', text: 'Your sign-in session, your language, currency and cookie choices, and whether you joined the alerts early list are stored in your browser so the site works the way you set it.' },
+          { label: 'Consent first', text: 'On your first visit we ask whether you accept analytics cookies. Until you accept, no analytics script is loaded, no analytics cookie is set and no usage event is sent. Your choice is remembered in your browser.' },
+          { label: 'Analytics cookies (optional)', text: 'Only if you accept: Google Analytics sets first-party cookies named _ga and _ga_<ID> to tell visits apart. They expire after up to 2 years. Declining deletes them.' },
+          { label: 'Last visit time (optional)', text: 'Only if you accept: we keep the time of your last visit in your browser\'s local storage to count return visits. Only a "return visit" event with the number of days since your last visit is sent. Declining deletes it.' },
+          { label: 'No advertising cookies', text: 'We do not use advertising or cross-site tracking cookies.' },
         ],
       },
       {
-        title: "8. Children's Privacy",
+        title: "9. Children's Privacy",
         items: [
           { label: 'Age requirement', text: 'SubHub is not directed at children under 13. We do not knowingly collect data from children. If you believe a child has provided us with personal data, contact us and we will delete it.' },
         ],
       },
       {
-        title: '9. Security',
+        title: '10. Security',
         items: [
           { label: 'Encryption', text: 'All data is transmitted over HTTPS/TLS.' },
-          { label: 'Access controls', text: 'Database access is restricted to authenticated service accounts with the minimum required permissions.' },
+          { label: 'Access controls', text: 'Only our server can create or change listings. Your saved listings and saved searches can be read only by you and by our server. Listing records are public; the full post text, phone numbers and poster names of collected posts are kept apart, where only our server can read them (see section 2).' },
           { label: 'Limitations', text: 'No system is perfectly secure. In the event of a breach we will notify affected users as required by law.' },
         ],
       },
       {
-        title: '10. Changes to This Policy',
+        title: '11. Changes to This Policy',
         items: [
           { label: 'Notification', text: 'We may update this policy from time to time. The "Last updated" date at the top of this page will reflect any changes. Continued use of SubHub after changes constitutes acceptance.' },
         ],
       },
     ] as PolicySection[],
+    cookieSettingsButton: 'Change cookie choice',
     contactTitle: 'Contact Us',
     contactBody: 'For any privacy-related questions or to exercise your rights, contact us at:',
     contactMailSubject: 'Privacy Request',
@@ -128,20 +162,21 @@ const en = {
   },
 
   deletion: {
-    documentTitle: 'Data Deletion — SubHub',
+    documentTitle: 'Data Deletion · SubHub',
     title: 'Data Deletion',
     subtitle: 'SubHub · Facebook Data Removal',
     statusNotFound: 'Request not found',
     statusCompleted: 'Data deleted',
-    statusFailed: 'Deletion failed — contact us',
+    statusFailed: 'Deletion failed. Please contact us.',
     statusPending: 'Deletion in progress',
     confirmationCodeLabel: 'Confirmation code:',
     requestedOn: (date: string) => `Requested: ${date}`,
     deletedTitle: 'What gets deleted',
     deletedItems: [
       'Your account and login credentials',
-      'All sublet listings you posted',
-      'Any saved preferences or settings',
+      'All sublet listings you posted, with their photos',
+      'Your saved listings',
+      'Your saved searches and alert requests',
     ],
     manualTitle: 'Request deletion manually',
     manualBodyBefore: 'To delete your SubHub data, send an email with the subject line',
@@ -154,7 +189,7 @@ const en = {
   },
 
   instructions: {
-    documentTitle: 'Data Deletion Instructions — SubHub',
+    documentTitle: 'Data Deletion Instructions · SubHub',
     title: 'Data Deletion Instructions',
     subtitle: 'How to remove your SubHub account and all associated data from our systems.',
     stepsTitle: 'Step-by-step via Facebook',
@@ -170,15 +205,15 @@ const en = {
     contactBodyAfter: 'from the address linked to your SubHub account. We will process it within 30 days.',
     deletedTitle: 'What gets deleted',
     deletedItems: [
-      'Your SubHub account and login credentials',
-      'All sublet listings you created',
-      'Saved searches and preferences',
-      'Any personal information extracted from your Facebook profile (name, email)',
+      'Your SubHub account and login credentials, including the name, email address and photo received from Facebook',
+      'All sublet listings you created, with their photos',
+      'Your saved listings',
+      'Your saved searches and alert requests',
     ],
     retainedTitle: 'What may be retained',
     retainedItems: [
-      'Anonymised, non-identifiable analytics data',
-      'Aggregated statistics that cannot be linked back to you',
+      'Usage data in Google Analytics, if you accepted analytics cookies. It is tied to a browser cookie, not to your account, and Google deletes it within 14 months.',
+      'Server logs, deleted automatically within 30 days.',
     ],
     processingTitle: 'Processing time',
     processingBodyBefore: 'Deletion requests triggered via Facebook are processed automatically and typically complete within minutes. Manual email requests are processed within ',
@@ -204,7 +239,7 @@ const he: LegalCopy = {
   translationNotice: 'תרגום זה נועד לנוחיותכם. במקרה של סתירה, הנוסח האנגלי הוא הקובע.',
 
   privacy: {
-    documentTitle: 'מדיניות פרטיות — SubHub',
+    documentTitle: 'מדיניות פרטיות · SubHub',
     title: 'מדיניות פרטיות',
     lastUpdated: (date: string) => `עודכן לאחרונה: ${date}`,
     intro:
@@ -213,84 +248,113 @@ const he: LegalCopy = {
       {
         title: '1. המידע שאנו אוספים',
         items: [
-          { label: 'פרטי חשבון', text: 'כשאתם מתחברים עם Google, Apple או פייסבוק, אנו מקבלים מאותו ספק את שמכם, את כתובת המייל שלכם ואת תמונת הפרופיל שלכם.' },
-          { label: 'תוכן המודעות', text: 'טקסט, תמונות, מחיר, תאריכים ופרטי מיקום שאתם מוסרים כשאתם מפרסמים מודעת סאבלט.' },
-          { label: 'נתוני שימוש', text: 'דפים שנצפו, חיפושים ואירועי אינטראקציה, הנאספים באופן אוטומטי לשיפור השירות.' },
-          { label: 'נתוני מכשיר ויומני שרת', text: 'סוג הדפדפן, כתובת ה-IP וחותמות זמן הנרשמים ביומני השרת.' },
+          { label: 'פרטי חשבון', text: 'כשאתם מתחברים עם Google או פייסבוק, אנו מקבלים מאותו ספק את שמכם, את כתובת המייל שלכם ואת תמונת הפרופיל שלכם. כשאתם מתחברים עם Apple, אנו מקבלים את שמכם ואת כתובת המייל שלכם, או כתובת העברה פרטית אם בחרתם להסתיר אותה. כשאתם נרשמים עם כתובת מייל וסיסמה, אנו שומרים את שמכם ואת כתובת המייל שלכם; את הסיסמה מנהל Firebase Authentication, ואנחנו לעולם לא רואים אותה.' },
+          { label: 'תוכן המודעות', text: 'טקסט, תמונות, מחיר, תאריכים ומיקום שאתם מוסרים כשאתם מפרסמים מודעת סאבלט, יחד עם מזהה החשבון ושם התצוגה שלכם. מודעות שפורסמו גלויות לכולם, כולל שם התצוגה שלכם וכל פרטי קשר שכתבתם בהן.' },
+          { label: 'מודעות שמורות', text: 'מודעות שאתם שומרים נשמרות יחד עם מזהה החשבון שלכם, כדי שתוכלו למצוא אותן שוב.' },
+          { label: 'חיפושים שמורים ובקשות להתראות', text: 'אם אתם מצטרפים לרשימה המוקדמת להתראות על מודעות, אנו שומרים את החיפוש שבחרתם (עיר, אזור, סוג נכס, טווח מחירים, תאריכים, חדרי שינה וטקסט חיפוש, אם יש) יחד עם מזהה החשבון שלכם, כדי לעדכן אתכם כשההתראות יושקו ובהמשך לשלוח את ההתראות שביקשתם. כתובת המייל שלכם לא מועתקת לשם, והיא נשארת בחשבון ההתחברות.' },
+          { label: 'נתוני שימוש (רק בהסכמתכם)', text: 'אם אישרתם עוגיות ניתוח, Google Analytics רושם דפים שנצפו ופעולות כמו פתיחת מודעה, פתיחת הפוסט המקורי, פנייה למפרסם, פתיחת חלון ההתראות או הצטרפות לרשימת ההתראות. לעולם איננו שולחים ל-Google Analytics שמות, כתובות מייל או טקסט חיפוש.' },
+          { label: 'נתוני מכשיר ויומני שרת', text: 'ספק האירוח שלנו רושם ביומני השרת את כתובת ה-IP שלכם, את סוג הדפדפן, את הדף שהתבקש ואת השעה.' },
         ],
       },
       {
-        title: '2. כיצד אנו משתמשים במידע שלכם',
+        title: '2. פוסטים מקבוצות פייסבוק שאנו מציגים',
         items: [
-          { label: 'מתן השירות', text: 'הצגת המודעות שלכם למשתמשים אחרים ומתן האפשרות לכם לגלוש במודעות.' },
+          { label: 'המקור', text: 'SubHub מציג הצעות סאבלט שאנשים מפרסמים בקבוצות פייסבוק ציבוריות של סאבלטים. שירות איסוף בשם Apify אוסף עבורנו פוסטים חדשים מהקבוצות האלה בלי להתחבר לפייסבוק, ולכן הוא יכול לקרוא רק את מה שכל אחד רואה גם בלי חשבון. איננו משתמשים בממשק של פייסבוק, ואיננו קוראים הודעות פרטיות או פרופילים.' },
+          { label: 'מה אנו שומרים', text: 'לכל פוסט: הטקסט המלא, מספרי טלפון שכתובים בו, התמונות, הקישור לפוסט, שם הקבוצה והזמן שבו נאסף. מתוך הטקסט, Google Gemini מחלץ את המחיר, התאריכים, החדרים, סוג הנכס והמיקום (עיר, אזור, רחוב ומספר בית אם צוינו), וכותב כותרת ותקציר קצרים. אם שירות האיסוף מעביר את שם המפרסם, אנו שומרים אותו עם הפוסט. איננו שומרים קישורים לפרופילים בפייסבוק או מזהי משתמש של פייסבוק. הטקסט המלא, מספרי הטלפון ושם המפרסם נשמרים בחלק נפרד של מסד הנתונים, שרק השרת שלנו יכול לקרוא.' },
+          { label: 'מי יכול לראות', text: 'דפי המודעות מציגים את הכותרת, התקציר, התמונות, המחיר, התאריכים, האזור וקישור לפוסט המקורי. הטקסט המלא של הפוסט, מספרי הטלפון ושם המפרסם אינם מוצגים ב-SubHub ואי אפשר לקרוא אותם דרך הממשק הציבורי שלו; רק השרת שלנו יכול לקרוא אותם.' },
+          { label: 'למה', text: 'כדי לרכז הצעות סאבלט מקבוצות רבות במפה אחת שאפשר לחפש בה, וכדי לזהות הצעה שפורסמה יותר מפעם אחת (אנו משווים את הטקסט, את המפרסם ואת מספרי הטלפון).' },
+          { label: 'לכמה זמן', text: 'עדיין איננו מוחקים פוסטים באופן אוטומטי. מודעה מפסיקה להופיע כשתאריך הסיום שלה עבר, אבל הפוסט השמור, התמונות שלו ורשומות עיבוד פנימיות שמכילות את הטקסט שלו נשמרים ללא מועד סיום קבוע, עד שנסיר אותם.' },
+          { label: 'הסרה בלי חשבון', text: 'אם פוסט שלכם מופיע ב-SubHub ואתם רוצים שיוסר, שלחו לנו מייל לכתובת שמופיעה תחת ״צרו קשר״, עם הקישור למודעה ב-SubHub או לפוסט שלכם בפייסבוק. לא צריך חשבון ב-SubHub. נסיר את המודעה, את הפוסט השמור ואת הפרסומים החוזרים שלו, את התמונות ואת רשומות העיבוד, בדרך כלל תוך 30 יום. בנוסף נשמור טביעת אצבע מקודדת של הקישור והמזהה של הפוסט (לא את הקישור עצמו), כדי שסריקות מאוחרות יותר ידלגו עליו. פוסט חדש, גם עם אותו טקסט, מקבל קישור חדש; עדכנו אותנו ונסיר גם אותו.' },
+        ],
+      },
+      {
+        title: '3. כיצד אנו משתמשים במידע שלכם',
+        items: [
+          { label: 'מתן השירות', text: 'הצגת מודעות, כולל אלה שאתם מפרסמים, ומתן האפשרות לגלוש בהן, לשמור אותן ולחפש בהן.' },
           { label: 'אימות', text: 'אימות זהותכם ושמירה על החיבור שלכם לחשבון.' },
-          { label: 'תקשורת', text: 'שליחת הודעות מייל תפעוליות, כגון אישורים על פרסום מודעות או תשובות מהתמיכה.' },
-          { label: 'שיפור', text: 'ניתוח דפוסי שימוש כדי לתקן תקלות ולשפר את התכונות.' },
+          { label: 'מענה', text: 'מענה להודעות שאתם שולחים לנו.' },
+          { label: 'התראות על מודעות', text: 'שימוש בחיפושים השמורים שלכם כדי לעדכן אתכם כשההתראות יושקו, ולשלוח את ההתראות שביקשתם לאחר מכן.' },
+          { label: 'שיפור', text: 'בהסכמתכם, ניתוח דפוסי שימוש כדי לתקן תקלות ולשפר את התכונות.' },
           { label: 'עמידה בדרישות החוק', text: 'עמידה בחובות לפי הדין החל ומענה לבקשות חוקיות.' },
         ],
       },
       {
-        title: '3. שירותי צד שלישי',
+        title: '4. שירותי צד שלישי',
         items: [
-          { label: 'Firebase (Google)', text: 'אימות, מסד נתונים ואירוח. המידע מאוחסן ב-Google Cloud. ראו google.com/policies/privacy.' },
-          { label: 'התחברות עם פייסבוק', text: 'אפשרות התחברות לבחירתכם. אנו מקבלים רק את הפרופיל הציבורי שלכם ואת כתובת המייל שלכם. ראו facebook.com/policy.php.' },
+          { label: 'Firebase ו-Google Cloud (Google)', text: 'התחברות, מסד נתונים, אחסון תמונות, אירוח ויומני שרת. מסד הנתונים שלנו מאוחסן בארצות הברית. ראו policies.google.com/privacy.' },
           { label: 'התחברות עם Google', text: 'אפשרות התחברות לבחירתכם. ראו policies.google.com/privacy.' },
-          { label: 'Apify', text: 'אנו משתמשים ב-Apify כדי לאסוף פוסטים זמינים לציבור מקבוצות פייסבוק. לא נשלח ל-Apify כל מידע אישי מעבר למה שגלוי לציבור.' },
+          { label: 'התחברות עם Apple', text: 'אפשרות התחברות לבחירתכם. Apple שולחת לנו את שמכם ואת כתובת המייל שלכם, או כתובת העברה פרטית. ראו apple.com/legal/privacy.' },
+          { label: 'התחברות עם פייסבוק', text: 'אפשרות התחברות לבחירתכם. אנו מקבלים את שמכם, את כתובת המייל שלכם ואת תמונת הפרופיל שלכם. ראו facebook.com/policy.php.' },
+          { label: 'Google Gemini (Google)', text: 'אנו שולחים את הטקסט של פוסטים שנאספו מפייסבוק לממשק Gemini של Google, כדי לחלץ את פרטי המודעה ולכתוב כותרות ותקצירים, ושולחים אליו תקצירי מודעות לתרגום. תמונות ומידע על מבקרים או בעלי חשבון לא נשלחים.' },
+          { label: 'Google Maps Platform (Google)', text: 'המפות ב-SubHub הן מפות של Google: הדפדפן שלכם טוען אותן מ-Google, שמקבלת את כתובת ה-IP שלכם ואת אזור המפה שאתם צופים בו. כדי למקם פוסטים שנאספו על המפה, השרת שלנו שולח את המיקום שכתוב בפוסט (רחוב, אזור, עיר) לשירות Google Geocoding.' },
+          { label: 'OpenStreetMap Nominatim', text: 'כשאתם מפרסמים מודעה, הדפדפן שלכם שולח את הכתובת שהקלדתם לשירות Nominatim של OpenStreetMap, כדי למצוא אותה על המפה. ראו osmfoundation.org/wiki/Privacy_Policy.' },
+          { label: 'Google Analytics (Google)', text: 'מודד את השימוש ב-SubHub, רק לאחר שאישרתם עוגיות ניתוח. Google מעבדת את המידע כספק שירות שלנו; ראו policies.google.com/privacy. אפשר לכבות זאת בכל עת דרך ״הגדרות עוגיות״.' },
+          { label: 'Apify', text: 'אוסף עבורנו פוסטים מקבוצות פייסבוק ציבוריות (ראו סעיף 2), בלי להתחבר לפייסבוק. אנו אומרים ל-Apify אילו קבוצות לקרוא, ולא שולחים אליו שום מידע על המשתמשים שלנו ושום פרטי התחברות לפייסבוק.' },
+          { label: 'שערי מטבע ותמונות דגלים', text: 'הדפדפן שלכם טוען שערי מטבע מ-exchangerate-api.com ותמונות דגלים מ-flagcdn.com. שירותים אלה מקבלים את כתובת ה-IP שלכם.' },
         ],
       },
       {
-        title: '4. שיתוף מידע',
+        title: '5. שיתוף מידע',
         items: [
           { label: 'איננו מוכרים את המידע שלכם', text: 'לעולם איננו מוכרים או משכירים את המידע האישי שלכם לצדדים שלישיים.' },
-          { label: 'ספקי שירות', text: 'אנו משתפים מידע רק עם ספקי התשתית המפורטים לעיל, במסגרת הסכמי עיבוד נתונים מחמירים.' },
+          { label: 'ספקי שירות', text: 'אנו משתפים מידע רק עם ספקי השירות המפורטים לעיל, ורק את מה שכל אחד מהם צריך לצורך תפקידו.' },
           { label: 'דרישות החוק', text: 'אנו עשויים למסור מידע אם הדבר נדרש על פי חוק או צו בית משפט, או כדי להגן על הזכויות והבטיחות של המשתמשים.' },
         ],
       },
       {
-        title: '5. שמירת מידע',
+        title: '6. שמירת מידע',
         items: [
-          { label: 'חשבונות פעילים', text: 'אנו שומרים את המידע שלכם כל עוד החשבון שלכם פעיל.' },
-          { label: 'מודעות', text: 'מודעות נשמרות עד שתמחקו אותן או עד שהחשבון שלכם יוסר.' },
-          { label: 'יומני שרת', text: 'יומני השרת נמחקים אוטומטית לאחר 90 יום.' },
+          { label: 'חשבונות', text: 'אנו שומרים את פרטי החשבון שלכם עד שתמחקו את החשבון או תבקשו מאיתנו למחוק אותו.' },
+          { label: 'מודעות שפרסמתם', text: 'נשמרות עד שתמחקו אותן או עד שהחשבון שלכם יימחק. מחיקת החשבון מוחקת אותן ואת התמונות שלהן.' },
+          { label: 'מודעות שמורות, חיפושים שמורים ובקשות להתראות', text: 'נשמרים עד שתסירו אותם או עד שהחשבון שלכם יימחק. מחיקת החשבון מוחקת גם אותם.' },
+          { label: 'פוסטים שנאספו מפייסבוק', text: 'נשמרים כרגע ללא מועד סיום קבוע; ראו סעיף 2.' },
+          { label: 'נתוני ניתוח', text: 'נשמרים ב-Google Analytics עד 14 חודשים לכל היותר, ואז נמחקים אוטומטית.' },
+          { label: 'יומני שרת', text: 'נמחקים אוטומטית לאחר 30 יום.' },
         ],
       },
       {
-        title: '6. הזכויות שלכם',
+        title: '7. הזכויות שלכם',
         items: [
           { label: 'עיון', text: 'באפשרותכם לבקש עותק של המידע האישי שאנו מחזיקים עליכם.' },
-          { label: 'תיקון', text: 'באפשרותכם לעדכן את שמכם או את כתובת המייל שלכם דרך הגדרות החשבון.' },
-          { label: 'מחיקה', text: 'באפשרותכם לבקש בכל עת את מחיקת החשבון שלכם ואת כל המידע הקשור אליו.' },
+          { label: 'תיקון', text: 'אפשר לערוך ב-SubHub מודעות שפרסמתם. כדי לתקן את שמכם או את כתובת המייל שלכם, פנו אלינו.' },
+          { label: 'מחיקה', text: 'באפשרותכם לבקש בכל עת את מחיקת החשבון שלכם ואת כל המידע הקשור אליו. אם התחברתם עם פייסבוק, הסרת SubHub בהגדרות הפייסבוק שלכם מבקשת מאיתנו גם היא למחוק אותו.' },
           { label: 'ניוד', text: 'באפשרותכם לבקש את המידע שלכם בפורמט מובנה וקריא למכונה.' },
+          { label: 'ביטול הסכמה', text: 'אפשר לשנות את הבחירה לגבי ניתוח בכל עת דרך ״הגדרות עוגיות״. דחייה מכבה את הניתוח ומוחקת מהדפדפן את עוגיות Google Analytics ואת זמן הביקור האחרון השמור.' },
         ],
       },
       {
-        title: '7. עוגיות',
+        id: 'cookies',
+        title: '8. עוגיות ואחסון מקומי',
         items: [
-          { label: 'עוגיות הפעלה', text: 'משמשות כדי שתישארו מחוברים במהלך הגלישה.' },
-          { label: 'אין עוגיות מעקב', text: 'איננו משתמשים בעוגיות פרסום או בעוגיות למעקב בין אתרים.' },
+          { label: 'חיוניים (תמיד פעילים)', text: 'פרטי ההתחברות שלכם, הבחירות שלכם לגבי שפה, מטבע ועוגיות, והאם הצטרפתם לרשימה המוקדמת להתראות נשמרים בדפדפן, כדי שהאתר יעבוד כפי שהגדרתם.' },
+          { label: 'קודם הסכמה', text: 'בביקור הראשון אנו שואלים אם אתם מאשרים עוגיות ניתוח. עד שתאשרו, לא נטען סקריפט ניתוח, לא נשמרת עוגיית ניתוח ולא נשלח שום אירוע שימוש. הבחירה שלכם נשמרת בדפדפן.' },
+          { label: 'עוגיות ניתוח (לבחירתכם)', text: 'רק אם אישרתם: Google Analytics שומר עוגיות מצד ראשון בשמות _ga ו-_ga_<ID> כדי להבחין בין ביקורים. תוקפן עד שנתיים. דחייה מוחקת אותן.' },
+          { label: 'זמן הביקור האחרון (לבחירתכם)', text: 'רק אם אישרתם: אנו שומרים באחסון המקומי של הדפדפן את זמן הביקור האחרון שלכם, כדי לספור ביקורים חוזרים. נשלח רק אירוע ״ביקור חוזר״ עם מספר הימים מאז הביקור הקודם. דחייה מוחקת אותו.' },
+          { label: 'אין עוגיות פרסום', text: 'איננו משתמשים בעוגיות פרסום או בעוגיות למעקב בין אתרים.' },
         ],
       },
       {
-        title: '8. פרטיות ילדים',
+        title: '9. פרטיות ילדים',
         items: [
           { label: 'דרישת גיל', text: 'SubHub אינו מיועד לילדים מתחת לגיל 13. איננו אוספים ביודעין מידע מילדים. אם אתם סבורים שילד מסר לנו מידע אישי, פנו אלינו ונמחק אותו.' },
         ],
       },
       {
-        title: '9. אבטחה',
+        title: '10. אבטחה',
         items: [
           { label: 'הצפנה', text: 'כל המידע מועבר בחיבור מוצפן (HTTPS/TLS).' },
-          { label: 'בקרת גישה', text: 'הגישה למסד הנתונים מוגבלת לחשבונות שירות מאומתים, עם ההרשאות המינימליות הנדרשות.' },
+          { label: 'בקרת גישה', text: 'רק השרת שלנו יכול ליצור או לשנות מודעות. המודעות השמורות והחיפושים השמורים שלכם גלויים רק לכם ולשרת שלנו. רשומות המודעות ציבוריות; הטקסט המלא, מספרי הטלפון ושמות המפרסמים של פוסטים שנאספו נשמרים בנפרד, במקום שרק השרת שלנו יכול לקרוא (ראו סעיף 2).' },
           { label: 'מגבלות', text: 'אף מערכת אינה מאובטחת באופן מושלם. במקרה של פרצת אבטחה, נודיע למשתמשים שנפגעו כנדרש על פי חוק.' },
         ],
       },
       {
-        title: '10. שינויים במדיניות זו',
+        title: '11. שינויים במדיניות זו',
         items: [
           { label: 'הודעה על שינויים', text: 'אנו עשויים לעדכן מדיניות זו מעת לעת. תאריך ״עודכן לאחרונה״ בראש דף זה ישקף כל שינוי. המשך השימוש ב-SubHub לאחר השינויים מהווה הסכמה להם.' },
         ],
       },
     ],
+    cookieSettingsButton: 'שינוי הבחירה לגבי עוגיות',
     contactTitle: 'צרו קשר',
     contactBody: 'לכל שאלה בנושא פרטיות או כדי לממש את זכויותיכם, פנו אלינו בכתובת:',
     contactMailSubject: 'בקשה בנושא פרטיות',
@@ -300,20 +364,21 @@ const he: LegalCopy = {
   },
 
   deletion: {
-    documentTitle: 'מחיקת נתונים — SubHub',
+    documentTitle: 'מחיקת נתונים · SubHub',
     title: 'מחיקת נתונים',
     subtitle: 'SubHub · הסרת נתוני פייסבוק',
     statusNotFound: 'הבקשה לא נמצאה',
     statusCompleted: 'הנתונים נמחקו',
-    statusFailed: 'המחיקה נכשלה — פנו אלינו',
+    statusFailed: 'המחיקה נכשלה. פנו אלינו.',
     statusPending: 'המחיקה בתהליך',
     confirmationCodeLabel: 'קוד אישור:',
     requestedOn: (date: string) => `תאריך הבקשה: ${date}`,
     deletedTitle: 'מה נמחק',
     deletedItems: [
       'החשבון ופרטי ההתחברות שלכם',
-      'כל מודעות הסאבלט שפרסמתם',
-      'כל ההעדפות או ההגדרות ששמרתם',
+      'כל מודעות הסאבלט שפרסמתם, כולל התמונות שלהן',
+      'המודעות ששמרתם',
+      'החיפושים השמורים ובקשות ההתראות שלכם',
     ],
     manualTitle: 'בקשת מחיקה ידנית',
     manualBodyBefore: 'כדי למחוק את הנתונים שלכם ב-SubHub, שלחו מייל עם שורת הנושא',
@@ -326,7 +391,7 @@ const he: LegalCopy = {
   },
 
   instructions: {
-    documentTitle: 'הוראות למחיקת נתונים — SubHub',
+    documentTitle: 'הוראות למחיקת נתונים · SubHub',
     title: 'הוראות למחיקת נתונים',
     subtitle: 'איך להסיר את חשבון SubHub שלכם ואת כל המידע הקשור אליו מהמערכות שלנו.',
     stepsTitle: 'שלב אחר שלב דרך פייסבוק',
@@ -342,15 +407,15 @@ const he: LegalCopy = {
     contactBodyAfter: 'מהכתובת המקושרת לחשבון SubHub שלכם. נטפל בבקשה תוך 30 יום.',
     deletedTitle: 'מה נמחק',
     deletedItems: [
-      'חשבון SubHub ופרטי ההתחברות שלכם',
-      'כל מודעות הסאבלט שיצרתם',
-      'חיפושים והעדפות שמורים',
-      'כל מידע אישי שחולץ מפרופיל הפייסבוק שלכם (שם, כתובת מייל)',
+      'חשבון SubHub ופרטי ההתחברות שלכם, כולל השם, כתובת המייל והתמונה שהתקבלו מפייסבוק',
+      'כל מודעות הסאבלט שיצרתם, כולל התמונות שלהן',
+      'המודעות ששמרתם',
+      'החיפושים השמורים ובקשות ההתראות שלכם',
     ],
     retainedTitle: 'מה עשוי להישמר',
     retainedItems: [
-      'נתוני אנליטיקה אנונימיים שאינם מזהים',
-      'נתונים סטטיסטיים מצרפיים שלא ניתן לקשר אליכם',
+      'נתוני שימוש ב-Google Analytics, אם אישרתם עוגיות ניתוח. הם קשורים לעוגייה בדפדפן ולא לחשבון שלכם, ו-Google מוחקת אותם תוך 14 חודשים.',
+      'יומני שרת, שנמחקים אוטומטית תוך 30 יום.',
     ],
     processingTitle: 'זמן טיפול',
     processingBodyBefore: 'בקשות מחיקה שנשלחות דרך פייסבוק מטופלות באופן אוטומטי ומסתיימות בדרך כלל תוך דקות. בקשות ידניות במייל מטופלות תוך ',
@@ -370,9 +435,24 @@ const he: LegalCopy = {
 };
 
 export function legalCopy(language: string): LegalCopy {
-  return language === 'he' ? he : en;
+  return ({ en, he, fr, ru } as Record<string, LegalCopy>)[language] ?? en;
+}
+
+/** The one contact address shown on every legal page and used in every mailto link. */
+export const CONTACT_EMAIL = 'support@thesubhub.net';
+
+/** Fixed English start of every request subject, so the inbox can filter on it in any language. */
+const MAIL_SUBJECT_PREFIX = {
+  privacy: 'SubHub privacy request',
+  deletion: 'SubHub data deletion request',
+} as const;
+
+/** "SubHub data deletion request: <localized words>"; English gets the prefix alone. */
+export function mailSubject(kind: keyof typeof MAIL_SUBJECT_PREFIX, language: string, localized: string): string {
+  const prefix = MAIL_SUBJECT_PREFIX[kind];
+  return ['he', 'fr', 'ru'].includes(language) && localized ? `${prefix}: ${localized}` : prefix;
 }
 
 export function mailtoHref(subject: string): string {
-  return `mailto:support@subhub.app?subject=${encodeURIComponent(subject)}`;
+  return `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}`;
 }

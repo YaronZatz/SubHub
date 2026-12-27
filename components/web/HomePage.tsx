@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import FeedError from '@/components/listing/FeedError';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import SearchAutocomplete from '@/components/SearchAutocomplete';
@@ -68,18 +69,31 @@ export function WebHomePage({
   const [endDate, setEndDate] = useState('');
   const [budget, setBudget] = useState('');
 
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+
   useEffect(() => {
+    let cancelled = false;
     Promise.all(
       FEATURED_CITIES.map(city =>
         persistenceService.fetchListingsByCity(city, 20).then(listings => ({ city, listings }))
       )
     ).then(results => {
+      if (cancelled) return;
       const map: Record<string, Sublet[]> = {};
       results.forEach(({ city, listings }) => { map[city] = listings; });
       setListingsByCity(map);
+      setLoadError(false);
+      setLoading(false);
+    }).catch(() => {
+      // A failed load is not "no listings": show an error with Try again, never empty carousels.
+      if (cancelled) return;
+      setLoadError(true);
       setLoading(false);
     });
-  }, []);
+    return () => { cancelled = true; };
+  }, [loadAttempt]);
+  const retryLoad = () => { setLoading(true); setLoadError(false); setLoadAttempt(n => n + 1); };
 
   const submitSearch = (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -102,10 +116,6 @@ export function WebHomePage({
       <section className="bg-brand-50">
         <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-12 px-6 pt-10">
           <div className="flex min-w-0 flex-[1_1_460px] flex-col gap-5">
-            <span className="inline-flex items-center gap-2 self-start rounded-full border border-brand-100 bg-white px-3 py-1 text-[13px] font-medium text-muted">
-              <span className="h-2 w-2 rounded-full bg-accent-500" />
-              {copy.badge}
-            </span>
             <h1 className="font-display text-[44px] font-extrabold leading-[1.02] tracking-[-0.035em] lg:text-[66px]">
               {copy.headlineLead}{' '}
               <span className="text-brand-600 [box-shadow:inset_0_-12px_0_var(--color-accent-100)]">{copy.headlineAccent}</span>
@@ -169,7 +179,9 @@ export function WebHomePage({
 
       {/* City carousels */}
       <main className="mx-auto flex max-w-[1200px] flex-col gap-12 px-6 pb-14 pt-[88px]">
-        {activeCities.map(city => {
+        {loadError ? (
+          <FeedError language={language} onRetry={retryLoad} className="rounded-2xl border border-line py-10" />
+        ) : activeCities.map(city => {
           const listings = listingsByCity[city] ?? [];
           return (
             <CityCarousel

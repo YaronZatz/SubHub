@@ -8,6 +8,9 @@ import { CurrencyProvider } from "../contexts/CurrencyContext";
 import { LanguageProvider } from "../contexts/LanguageContext";
 import { SavedProvider } from "../contexts/SavedContext";
 import PlatformWrapper from "../components/shared/PlatformWrapper";
+import ConsentBanner from "../components/shared/ConsentBanner";
+import { PlatformHintProvider } from "../contexts/PlatformContext";
+import { headers } from "next/headers";
 
 const bricolage = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-bricolage", display: "swap" });
 const plexSans = IBM_Plex_Sans({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-plex", display: "swap" });
@@ -24,7 +27,7 @@ function getMetadataBase(): URL | undefined {
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
-  title: "SubHub — One Map | Zero Noise",
+  title: "SubHub · One Map | Zero Noise",
   description: "Find sublets on one map with zero noise.",
   // Off until launch (lib/indexing.ts). The X-Robots-Tag header says the same.
   robots: allowIndexing ? { index: true, follow: true } : { index: false, follow: false },
@@ -32,7 +35,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     siteName: 'SubHub',
-    title: 'SubHub — One Map | Zero Noise',
+    title: 'SubHub · One Map | Zero Noise',
     description: 'Find sublets on one map with zero noise.',
     url: process.env.NEXT_PUBLIC_APP_URL || 'https://web--gen-lang-client-0322888127.us-east4.hosted.app',
     images: [
@@ -40,13 +43,13 @@ export const metadata: Metadata = {
         url: `${process.env.NEXT_PUBLIC_APP_URL || 'https://web--gen-lang-client-0322888127.us-east4.hosted.app'}/og-image.png`,
         width: 1024,
         height: 1024,
-        alt: 'SubHub — One Map | Zero Noise',
+        alt: 'SubHub · One Map | Zero Noise',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'SubHub — One Map | Zero Noise',
+    title: 'SubHub · One Map | Zero Noise',
     description: 'Find sublets on one map with zero noise.',
     images: [`${process.env.NEXT_PUBLIC_APP_URL || 'https://web--gen-lang-client-0322888127.us-east4.hosted.app'}/og-image.png`],
   },
@@ -54,15 +57,18 @@ export const metadata: Metadata = {
 export const viewport = {
   width: 'device-width' as const,
   initialScale: 1,
-  maximumScale: 1,
+  viewportFit: 'cover' as const,
 };
 
+const MOBILE_UA = /Mobi|Android|iPhone|iPod/i;
+
 // Fix: Added React import above to resolve 'Cannot find namespace React' error for React.ReactNode
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const isMobileHint = MOBILE_UA.test((await headers()).get('user-agent') ?? '');
   return (
     <html lang="en" className={`${bricolage.variable} ${plexSans.variable} ${plexHebrew.variable}`}>
       <head>
@@ -72,6 +78,7 @@ export default function RootLayout({
         }} />
       </head>
       <body className="antialiased overflow-x-hidden" style={{ margin: 0 }}>
+        <PlatformHintProvider isMobile={isMobileHint}>
         <AuthProvider>
           <CurrencyProvider>
             <LanguageProvider>
@@ -86,10 +93,12 @@ export default function RootLayout({
                   </div>
                 }
               />
+              <ConsentBanner />
             </SavedProvider>
             </LanguageProvider>
           </CurrencyProvider>
         </AuthProvider>
+        </PlatformHintProvider>
       </body>
     </html>
   );

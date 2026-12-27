@@ -10,7 +10,7 @@ import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkSecret, requireAdmin, requireWebhookSecret, MIN_SECRET_LENGTH } from '../../lib/serverSecrets.ts';
-import { RateLimiter } from '../../lib/rateLimit.ts';
+import { RateLimiter, clientKey } from '../../lib/rateLimit.ts';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const GOOD = 'a'.repeat(MIN_SECRET_LENGTH) + '-test-secret';
@@ -94,6 +94,17 @@ test('rate limiter: allows the limit, refuses the next, resets after the window'
   assert.deepEqual([0, 1, 2, 3].map(() => rl.take('ip', 0)), [true, true, true, false]);
   assert.equal(rl.take('other', 0), true, 'keys are independent');
   assert.equal(rl.take('ip', 1000), true, 'new window');
+});
+
+test('client key: forged headers do not change it', () => {
+  const r = (host, headers) => new Request(`https://${host}/api/translate`, { headers: { host, ...headers } });
+  // Through App Hosting: the platform header wins, X-Forwarded-For is ignored.
+  assert.equal(clientKey(r('thesubhub.net', { 'x-fah-client-ip': '203.0.113.7', 'x-forwarded-for': '1.1.1.1, 203.0.113.7, 35.191.0.1' })), '203.0.113.7');
+  assert.equal(clientKey(r('thesubhub.net', { 'x-fah-client-ip': '203.0.113.7', 'x-forwarded-for': '9.9.9.9' })), '203.0.113.7');
+  // Straight to run.app: a forged x-fah-client-ip is ignored, the last X-Forwarded-For hop is used.
+  assert.equal(clientKey(r('web-1.us-east4.run.app', { 'x-fah-client-ip': '6.6.6.6', 'x-forwarded-for': '6.6.6.6, 198.51.100.4' })), '198.51.100.4');
+  assert.equal(clientKey(r('web-1.us-east4.run.app', { 'x-forwarded-for': '1.2.3.4, 5.6.7.8, 198.51.100.4' })), '198.51.100.4');
+  assert.equal(clientKey(r('web-1.us-east4.run.app', {})), 'unknown');
 });
 
 // ─── Source checks over every route ─────────────────────────────────────────
@@ -220,13 +231,13 @@ function fakeDb(seed) {
   const store = new Map(Object.entries(seed).map(([c, docs]) => [c, new Map(Object.entries(docs))]));
   const log = { where: [], deleted: [], reads: 0 };
   const coll = name => store.get(name) ?? store.set(name, new Map()).get(name);
-  const ref = (c, id) => ({ c, id, async get() { log.reads++; return { exists: coll(c).has(id) }; }, async delete() { log.deleted.push(`${c}/${id}`); coll(c).delete(id); } });
+  const ref = (c, id) => ({ c, id, async get() { log.reads++; const d = coll(c).get(id); return { exists: !!d, get: f => d?.[f], data: () => d }; }, async delete() { log.deleted.push(`${c}/${id}`); coll(c).delete(id); } });
   const query = (c, field, value, n = Infinity) => ({
     select() { return this; },
     limit(k) { return query(c, field, value, k); },
     async get() {
       log.reads++;
-      const docs = [...coll(c)].filter(([, d]) => d[field] === value).slice(0, n).map(([id]) => ({ id, ref: ref(c, id) }));
+      const docs = [...coll(c)].filter(([, d]) => d[field] === value).slice(0, n).map(([id, d]) => ({ id, ref: ref(c, id), get: f => d[f] }));
       return { docs, empty: docs.length === 0, size: docs.length };
     },
   });
@@ -280,6 +291,39 @@ test('account deletion selects by the owner user ID only, never by author_id', a
   assert.match(src('app/api/facebook/data-deletion/route.ts'), /deleteAccountData\(adminDb, firebaseUid/);
 });
 
+test('an owner deleting a listing deletes its photos, private copy, saved entries and the listing, in that order', async () => {
+  const { deleteListing } = await import('../../lib/accountDeletion.ts');
+  const seedL = () => ({
+    listings: { mine: { ownerId: 'owner-1', status: 'active' }, other: { ownerId: 'owner-1' } },
+    listing_private: { mine: {}, other: {} },
+    saved_listings: { 'u2_mine': { userId: 'u2', listingId: 'mine' }, 'u3_mine': { userId: 'u3', listingId: 'mine' }, 'u2_other': { userId: 'u2', listingId: 'other' } },
+  });
+  const { db, log, store } = fakeDb(seedL());
+  const order = [];
+  const bucket = { async getFiles() { return [[]]; }, async deleteFiles(o) { order.push(`photos ${o.prefix}`); } };
+  const origDelete = log.deleted.push.bind(log.deleted);
+  log.deleted.push = x => { order.push(x); return origDelete(x); };
+  await deleteListing(db, 'mine', bucket);
+  assert.deepEqual(order, ['photos listings/mine/', 'listing_private/mine', 'saved_listings/u2_mine', 'saved_listings/u3_mine', 'listings/mine']);
+  assert.deepEqual([...store.get('listings').keys()], ['other']);
+  assert.deepEqual([...store.get('listing_private').keys()], ['other']);
+  assert.deepEqual([...store.get('saved_listings').keys()], ['u2_other']);
+
+  for (const bad of ['', '.', '..', 'a/b', '__x__', null, undefined, 7, {}]) {
+    const f = fakeDb(seedL()); const calls = [];
+    await assert.rejects(deleteListing(f.db, bad, { async deleteFiles() { calls.push(1); } }), /invalid listing ID/, JSON.stringify(bad));
+    assert.deepEqual([f.log.where.length, f.log.reads, f.log.deleted.length, calls.length], [0, 0, 0, 0]);
+  }
+});
+
+test('the status route deletes for good instead of marking deleted, and keeps no record', () => {
+  const r = src('app/api/listings/[id]/status/route.ts');
+  assert.match(r, /if \(newStatus === 'deleted'\) \{\s*await deleteListing\(adminDb, id, adminStorage\.bucket\(\)\);/);
+  assert.doesNotMatch(r, /deleted_at/);
+  assert.ok(r.indexOf("data.ownerId !== uid") < r.indexOf('await deleteListing('), 'ownership is checked before deleting');
+  assert.doesNotMatch(src('lib/accountDeletion.ts'), /deleted_listings|tombstone/);
+});
+
 test('Facebook deletion callback accepts only digit user IDs from the signed request', async () => {
   const { isFacebookUserId } = await import('../../lib/accountDeletion.ts');
   for (const ok of ['1', '10223344556677889']) assert.equal(isFacebookUserId(ok), true);
@@ -289,4 +333,105 @@ test('Facebook deletion callback accepts only digit user IDs from the signed req
 
 test('App Hosting is capped at 3 instances before launch', () => {
   assert.match(src('apphosting.yaml'), /^\s+maxInstances: 3$/m);
+});
+
+// ─── Public-field allowlist (lib/listingFields.ts) ──────────────────────────
+
+test('the Cloud Functions copy of the allowlist is identical to the app copy', () => {
+  assert.equal(src('webhook/src/listingFields.ts'), src('lib/listingFields.ts'));
+});
+
+test('splitListing keeps only allowlisted fields public and makes everything else private', async () => {
+  const { splitListing } = await import('../../lib/listingFields.ts');
+  const marker = new (class FieldValueLike {})();
+  const { pub, priv } = splitListing({
+    ai_summary: 'A flat', city: 'Tel Aviv', pipeline_stage: 'extracted', some_new_field: 'x', group_name: 'G',
+    extraction_notes: 'n', originalText: 'post text', authorName: 'Dana', dup_count: marker,
+    type: 'Entire place, call 050-1234567', property_type: 'studio', decision_reason: 'no_location: near the sea',
+    parsedRooms: { bedrooms: 2, rawRoomText: '2 rooms' }, parsedDates: { startDate: 'a', rawDateText: 'b' },
+    parsedAmenities: { wifi: true, other: ['x'] },
+    images: ['https://scontent.xx.fbcdn.net/a.jpg', 'https://pps.whatsapp.net/b.jpg'],
+  }, { owned: false });
+  assert.deepEqual(Object.keys(pub).sort(), ['ai_summary', 'city', 'decision_reason', 'images', 'parsedAmenities', 'parsedDates', 'parsedRooms', 'pipeline_stage', 'property_type', 'type']);
+  assert.equal(pub.type, 'Studio');
+  assert.equal(pub.decision_reason, 'no_location');
+  assert.deepEqual(pub.parsedRooms, { bedrooms: 2 });
+  assert.deepEqual(pub.parsedAmenities, { wifi: true });
+  assert.deepEqual(pub.images, ['https://scontent.xx.fbcdn.net/a.jpg']);
+  assert.equal(priv.some_new_field, 'x', 'a field nobody listed is private by default');
+  assert.equal(priv.originalText, 'post text', 'post text on a collected listing is private');
+  assert.equal(priv.dup_count, marker, 'FieldValues pass through by key');
+  assert.equal(priv.type_original, 'Entire place, call 050-1234567');
+  assert.equal(priv.decision_detail, 'no_location: near the sea');
+  assert.equal(priv.rawRoomText, '2 rooms');
+  assert.equal(priv.rawDateText, 'b');
+  assert.deepEqual(priv.amenities_other, ['x']);
+  assert.deepEqual(priv.images_blocked, ['https://pps.whatsapp.net/b.jpg']);
+
+  const owned = splitListing({ originalText: 'mine', authorName: 'Me', ownerId: 'u1', extraction_notes: 'n', type: 'Roommate' }, { owned: true });
+  assert.deepEqual(Object.keys(owned.pub).sort(), ['authorName', 'originalText', 'ownerId', 'type']);
+  assert.deepEqual(Object.keys(owned.priv), ['extraction_notes']);
+});
+
+test('every field the site reads from a listing is public, or deliberately not', () => {
+  const lib = src('lib/listingFields.ts');
+  const allow = new Set([...lib.matchAll(/'([A-Za-z_]+)'/g)].map(m => m[1]));
+  const read = new Set([...src('lib/listingMap.ts').matchAll(/data\.([A-Za-z_]+)/g)].map(m => m[1]));
+  // Read for older documents only; private or never written today.
+  const notPublic = ['original_text', 'posterName', 'displayAddress', 'rooms', 'sourceGroupName', 'deleted_at'];
+  const missing = [...read].filter(f => !allow.has(f) && !notPublic.includes(f)).sort();
+  assert.deepEqual(missing, [], 'add these to lib/listingFields.ts or to notPublic here, on purpose');
+  for (const f of ['images_cdn', 'source_url']) assert.ok(allow.has(f), `app/saved reads ${f}`);
+  for (const f of ['status', 'createdAt', 'city', 'ownerId', 'postedAt']) assert.ok(allow.has(f), `queries use ${f}`);
+});
+
+test('owners can set only owner-editable fields, all public on owned listings', async () => {
+  const { OWNER_EDITABLE, ownerFields } = await import('../../lib/ownerListing.ts');
+  const { isPublicField } = await import('../../lib/listingFields.ts');
+  for (const f of OWNER_EDITABLE) assert.ok(isPublicField(f, true), f);
+  const picked = ownerFields({ price: 1, originalText: 'x', ownerId: 'someone-else', status: 'active', pipeline_stage: 'pending_extraction', phone_numbers: ['1'], images: [] });
+  assert.deepEqual(Object.keys(picked).sort(), ['originalText', 'price']);
+  for (const r of ['app/api/listings/route.ts', 'app/api/listings/[id]/route.ts']) {
+    assert.match(src(r), /\.\.\.ownerFields\(/, r);
+    assert.doesNotMatch(src(r), /\.\.\.data,/, `${r} must not spread the request body`);
+  }
+  assert.doesNotMatch(src('app/api/listings/route.ts'), /user_\$\{uid\}/, 'photo folders must not carry the user ID');
+});
+
+test('pipeline stages write listings only through the allowlist', () => {
+  for (const f of ['extract', 'geocode', 'score', 'title', 'publish']) {
+    const s = src(`webhook/src/stages/${f}.ts`);
+    assert.doesNotMatch(s, /listingRef\.update\(|\bref\.update\(/, `${f} writes a listing directly`);
+    assert.match(s, /writeListing\(db, /, f);
+  }
+  const d = src('webhook/src/stages/dedupe.ts');
+  assert.match(d, /splitListing\(newListing, \{ owned: false \}\)/);
+  assert.doesNotMatch(d, /batch\.update\(db\.collection\('listings'\)/, 'dup bumps go to the private record');
+  assert.match(src('app/api/admin/reparse/route.ts'), /writeListingFields\(adminDb, ref, data, safeUpdates\)/);
+  assert.match(src('webhook/src/stages/extract.ts'), /enum: \['Entire Place', 'Room in Shared', 'Studio'\]/);
+});
+
+test('photo folders: the listing folder plus older posted-listing folders in our bucket only', async () => {
+  const { photoFolders } = await import('../../lib/accountDeletion.ts');
+  const B = 'proj.firebasestorage.app';
+  assert.deepEqual(photoFolders('L1', undefined, B), ['listings/L1/']);
+  assert.deepEqual(photoFolders('L1', [
+    `https://storage.googleapis.com/${B}/listings/user_u1_123/image_0.jpg`,
+    `https://firebasestorage.googleapis.com/v0/b/${B}/o/listings%2FL1%2Fimage_1.jpg?alt=media`,
+    `https://storage.googleapis.com/other-bucket/listings/x/image.jpg`,
+    `https://storage.googleapis.com/${B}/listings/a/b/deep.jpg`,
+    `https://storage.googleapis.com/${B}/elsewhere/image.jpg`,
+    'https://scontent.xx.fbcdn.net/x.jpg', 42,
+  ], B).sort(), ['listings/L1/', 'listings/user_u1_123/']);
+});
+
+test('migration plan: moved, changed in place, old values kept', async () => {
+  const { migrationPlan, stableJson } = await import('../../lib/privateFields.ts');
+  const p = migrationPlan({ city: 'TLV', group_name: 'G', decision_reason: 'street: detail', parsedDates: { startDate: 'a', rawDateText: 'b' } });
+  assert.deepEqual(p.moved, ['group_name']);
+  assert.deepEqual(p.changed.sort(), ['decision_reason', 'parsedDates']);
+  assert.equal(p.after.decision_reason, 'street');
+  assert.deepEqual(p.before.parsedDates, { startDate: 'a', rawDateText: 'b' });
+  assert.equal(stableJson({ b: 1, a: { d: 1, c: 2 } }), stableJson({ a: { c: 2, d: 1 }, b: 1 }), 'key order does not matter');
+  assert.deepEqual(migrationPlan({ city: 'TLV', type: 'Studio', status: 'active' }).moved, []);
 });

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Logo from '@/components/shared/Logo';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { homeCopy } from '@/lib/homeCopy';
+import { openConsentSettings } from '@/lib/consent';
 
 /** Light site footer: wordmark + the pages that actually exist. */
 export default function SiteFooter() {
@@ -21,6 +22,7 @@ export default function SiteFooter() {
           <Link href="/how-it-works" className="hover:text-ink">{copy.howItWorksLink}</Link>
           <Link href="/privacy" className="hover:text-ink">{copy.privacy}</Link>
           <Link href="/data-deletion" className="hover:text-ink">{copy.dataDeletion}</Link>
+          <button type="button" onClick={openConsentSettings} aria-haspopup="true" className="hover:text-ink">{copy.cookieSettings}</button>
         </nav>
       </div>
     </footer>

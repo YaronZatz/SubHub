@@ -1,18 +1,24 @@
-import { useState, useEffect } from 'react';
+import { useSyncExternalStore } from 'react';
+import { usePlatformHint } from '@/contexts/PlatformContext';
+
+const MOBILE_QUERY = '(max-width: 767px)';
+
+function subscribe(onChange: () => void) {
+  const mq = window.matchMedia(MOBILE_QUERY);
+  mq.addEventListener('change', onChange);
+  return () => mq.removeEventListener('change', onChange);
+}
+
+function getSnapshot() {
+  return window.matchMedia(MOBILE_QUERY).matches;
+}
 
 export function usePlatform() {
-  // Lazy initializer reads window synchronously on the client so isMobile is
-  // never undefined — PlatformWrapper can render immediately without a null gap.
-  // Falls back to false (desktop) during SSR where window doesn't exist.
-  const [isMobile, setIsMobile] = useState<boolean>(
-    () => typeof window !== 'undefined' ? window.innerWidth < 768 : false
-  );
-
-  useEffect(() => {
-    const handleResize = () => setIsMobile(window.innerWidth < 768);
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+  // Server render and hydration use the user-agent hint, so phones never paint
+  // the desktop tree first. After hydration the real viewport width takes over
+  // without a hydration mismatch.
+  const hint = usePlatformHint();
+  const isMobile = useSyncExternalStore(subscribe, getSnapshot, () => hint);
 
   return {
     isMobile,

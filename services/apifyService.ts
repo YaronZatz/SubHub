@@ -1,10 +1,11 @@
 /**
- * Apify Facebook Groups Scraper integration.
- * Supports apify/facebook-groups-scraper (public groups) and
- * curious_coder/facebook-post-scraper (private groups with cookies).
+ * Apify Facebook Groups Scraper integration (apify/facebook-groups-scraper).
+ *
+ * Logged-off scraping of PUBLIC groups only. SubHub never sends Facebook login
+ * cookies or session data to Apify, so private groups cannot be scraped; the
+ * privacy policy relies on this. Do not add a cookies option.
  *
  * @see https://apify.com/apify/facebook-groups-scraper/input-schema
- * @see https://apify.com/curious_coder/facebook-post-scraper (for private groups)
  */
 
 import { ApifyClient } from 'apify-client';
@@ -24,15 +25,6 @@ export interface ApifyRunInput {
   viewOption?: ViewOption;
   /** Posts newer than this date (YYYY-MM-DD or relative e.g. "7 days") */
   onlyPostsNewerThan?: string;
-  /**
-   * Cookies for private groups. Export from Cookie-Editor extension (facebook.com).
-   * Required for private groups - the official apify/facebook-groups-scraper
-   * only supports PUBLIC groups. For private groups, use a different actor
-   * that supports cookies (e.g. curious_coder/facebook-post-scraper).
-   */
-  cookies?: string;
-  /** Optional: pass cookies as JSON array (alternative format) */
-  cookiesJson?: Array<{ name: string; value: string; domain?: string }>;
 }
 
 export interface ApifyRunResult {
@@ -82,17 +74,7 @@ export function buildRunInput(input: ApifyRunInput): Record<string, unknown> {
     viewOption: input.viewOption ?? 'CHRONOLOGICAL',
     onlyPostsNewerThan: input.onlyPostsNewerThan ?? '7 days',
   };
-
-  // Cookies: apify/facebook-groups-scraper is for PUBLIC groups only.
-  // If you need private groups, use curious_coder/facebook-post-scraper
-  // which accepts cookies in a different format.
-  if (input.cookies) {
-    runInput.cookies = input.cookies;
-  }
-  if (input.cookiesJson && input.cookiesJson.length > 0) {
-    runInput.cookies = JSON.stringify(input.cookiesJson);
-  }
-
+  // Logged-off only: no cookies or session data, whatever the caller sends.
   return runInput;
 }
 

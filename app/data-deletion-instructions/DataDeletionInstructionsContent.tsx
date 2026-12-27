@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import Logo from '@/components/shared/Logo';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { LEGAL_LAST_UPDATED, formatMonthYear, legalCopy, mailtoHref } from '@/lib/legalCopy';
+import { LEGAL_LAST_UPDATED, formatMonthYear, legalCopy, mailtoHref, mailSubject, CONTACT_EMAIL } from '@/lib/legalCopy';
 
 export default function DataDeletionInstructionsContent() {
   const { language } = useLanguage();
@@ -60,17 +60,17 @@ export default function DataDeletionInstructionsContent() {
           </h2>
           <p className="text-sm text-muted leading-relaxed">
             {t.contactBodyBefore}{' '}
-            <strong className="text-ink">&quot;{t.mailSubject}&quot;</strong>{' '}
+            <strong className="text-ink">&quot;{mailSubject('deletion', language, t.mailSubject)}&quot;</strong>{' '}
             {t.contactBodyAfter}
           </p>
           <a
-            href={mailtoHref(t.mailSubject)}
+            href={mailtoHref(mailSubject('deletion', language, t.mailSubject))}
             className="inline-flex items-center gap-2 text-sm font-bold text-brand-600 hover:underline"
           >
             <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
             </svg>
-            support@subhub.app
+            {CONTACT_EMAIL}
           </a>
         </section>
 
