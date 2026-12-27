@@ -1,0 +1,87 @@
+'use client';
+
+import React, { useState } from 'react';
+import Link from 'next/link';
+import type { Sublet, CurrencyCode } from '@/types';
+import { formatPrice } from '@/utils/formatters';
+import { priceDisplay } from '@/lib/listingDisplay';
+import { intlLocale } from '@/lib/languages';
+import { isDirectImageUrl, enhanceImageUrl } from '@/utils/imageUtils';
+import { cardLastLine, cardName, cardPlaceLine } from '@/lib/placeLines';
+import { seaCopy } from '@/lib/seaCopy';
+
+// Listing card (design/DESIGN.md): no box, border or shadow. A photo, then the
+// name and price on one line, the place, and the dates in mute. A listing
+// without a usable photo gets a plain soft panel with its area name.
+
+export interface PlaceCardProps {
+  sublet: Sublet;
+  language: string;
+  currency: CurrencyCode | string;
+  /** Null until mount (relative dates use the browser's clock). */
+  now: number | null;
+  /** Photo height, as a class. */
+  photoClass?: string;
+  selected?: boolean;
+  /** Gentle flag under the text, on warm. */
+  note?: string;
+  onSelect?: (id: string | null) => void;
+  onOpen?: () => void;
+}
+
+export function PhotoOrArea({ src, area, alt, className }: { src: string | null; area: string; alt: string; className: string }) {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) {
+    return (
+      <div className={`flex items-end rounded-photo bg-soft p-5 ${className}`}>
+        <span className="font-display text-[26px] leading-tight text-ink">{area}</span>
+      </div>
+    );
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className={`block w-full rounded-photo object-cover [filter:saturate(.84)_contrast(.97)] ${className}`}
+    />
+  );
+}
+
+export default function PlaceCard({ sublet: s, language, currency, now, photoClass = 'h-[230px]', selected = false, note, onSelect, onOpen }: PlaceCardProps) {
+  const c = seaCopy(language);
+  const name = cardName(s, language);
+  const place = cardPlaceLine(s, language);
+  const last = cardLastLine(s, language, now);
+  const price = priceDisplay(s) === 'ok'
+    ? formatPrice(s.price, currency as CurrencyCode, intlLocale(language), s.currency)
+    : null;
+  const img = (s.images ?? []).find(isDirectImageUrl);
+
+  return (
+    <Link
+      href={`/listing/${s.id}`}
+      onClick={onOpen}
+      onMouseEnter={onSelect ? () => onSelect(s.id) : undefined}
+      onMouseLeave={onSelect ? () => onSelect(null) : undefined}
+      onFocus={onSelect ? () => onSelect(s.id) : undefined}
+      onBlur={onSelect ? () => onSelect(null) : undefined}
+      className="group block rounded-photo text-ink no-underline"
+    >
+      <div className={`rounded-photo ${selected ? 'outline outline-3 outline-action outline-offset-2' : ''}`}>
+        <PhotoOrArea src={img ? enhanceImageUrl(img) : null} area={name} alt="" className={photoClass} />
+      </div>
+      <span className="flex items-baseline justify-between gap-3 pt-3 text-[19px] font-semibold leading-[1.4]">
+        <span className="min-w-0 group-hover:underline group-hover:decoration-1 group-hover:underline-offset-4">{name}</span>
+        <span className={`shrink-0 tabular-nums ${price ? '' : 'text-base font-medium text-mute'}`}>{price ?? c.noPrice}</span>
+      </span>
+      {place && <span className="block text-[17px] leading-normal text-ink">{place}</span>}
+      <span className="block text-base leading-[1.45] text-mute">{last}</span>
+      {note && <span className="mt-2 inline-block rounded-lg bg-warm px-2.5 py-1 text-[15px] text-ink">{note}</span>}
+    </Link>
+  );
+}

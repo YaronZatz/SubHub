@@ -77,7 +77,7 @@ export default function CityPageClient({ slug }: { slug: string }) {
 
   return (
     <div className="min-h-screen bg-white font-sans text-ink">
-      <WebNavbar />
+      <WebNavbar showLocale={false} />
 
       {/* City heading — same tinted band as the home hero, compact */}
       <section className="bg-brand-50">

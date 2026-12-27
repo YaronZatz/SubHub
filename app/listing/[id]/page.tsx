@@ -5,11 +5,23 @@ import { normalizeListingIdParam } from '@/lib/listingRouteParams';
 import { getListingByIdForServer, type ServerListingFetchResult } from '@/lib/getListingServer';
 import { displayDateRange, displayTitle, priceDisplay } from '@/lib/listingDisplay';
 import { isDirectImageUrl, enhanceImageUrl } from '@/utils/imageUtils';
+import type { Sublet } from '@/types';
 
 type PageProps = { params: Promise<{ id: string }> };
 
 // One Firestore read per request, shared by generateMetadata and the page.
 const loadListing = cache(getListingByIdForServer);
+
+/**
+ * What the browser may receive. Collected listings show a summary, never the
+ * post (design/DESIGN.md, "Words"): even if an old document still carries the
+ * post text or the poster's name, they don't go into the page or its payload.
+ */
+function forBrowser(s: Sublet): Sublet {
+  if (s.ownerId) return s;
+  const { authorName: _a, sourceGroupName: _g, ...rest } = s;
+  return { ...rest, originalText: '' };
+}
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const listingId = normalizeListingIdParam((await params).id);
@@ -62,7 +74,7 @@ export default async function ListingPage({ params }: PageProps) {
       <ListingDetailClient
         key={listingId}
         listingId={listingId}
-        initialListing={result.listing}
+        initialListing={forBrowser(result.listing)}
         serverResult="found"
       />
     );

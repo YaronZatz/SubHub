@@ -1,41 +1,63 @@
 @import "tailwindcss";
 
 /* ── Design tokens ─────────────────────────────────────────────────────────
-   One brand hue (SubHub blue) + one accent (apricot). Accent is reserved for
-   "post a sublet", "new" badges, the selected map pin and small highlights. */
+   The one place for colour, type, radius and shadow (design/DESIGN.md, "Sea mist").
+   Blue is for doing, green is for dates, peach is for inviting. A colour never
+   takes a second job. */
 @theme {
-  --color-brand-50: #F3F8FD;
-  --color-brand-100: #E1EDFA;
-  --color-brand-200: #BDD6F2;
-  --color-brand-500: #3382C9;
-  --color-brand-600: #1F6BB3;
-  --color-brand-700: #18568F;
-  --color-brand-800: #134673;
-  --color-brand-900: #0D2A45;
+  --color-bg: #F9FBFB;        /* page background */
+  --color-white: #FFFFFF;     /* search bar on the hero, inputs, map pins */
+  --color-soft: #E6F0F2;      /* price panel, filter panel, quiet messages */
+  --color-warm: #F8ECDC;      /* invitations and gentle flags */
+  --color-ink: #37474D;       /* text, outlined buttons */
+  --color-mute: #5C6D74;      /* secondary text */
+  --color-line: #D9E4E5;      /* hairlines */
+  --color-field: #7C8D94;     /* input borders (3:1) */
+  --color-action: #41758A;    /* filled buttons, selected pin and chip, focus ring */
+  --color-action-hover: #386879;
+  --color-action-press: #2F5A69;
+  --color-dates: #8FB89F;     /* free months in the date strip, nothing else */
+  --color-dates-off: #EBE8DE; /* months that are not free */
+  --color-sea: #CFE3E9;
+  --color-land: #F3F5F2;
+  --color-park: #DDE9DD;
 
-  --color-accent-50: #FFF8EF;
-  --color-accent-100: #FEF0E1;
-  --color-accent-200: #FBD9B0;
-  --color-accent-500: #F6A54C;
-  --color-accent-600: #E8902F;
-  --color-accent-700: #8A4B0B;
-  --color-accent-ink: #3A2205;
+  --radius-control: 12px;     /* buttons, inputs */
+  --radius-photo: 16px;       /* photos, cards */
+  --radius-search: 18px;
+  --radius-panel: 20px;
 
-  --color-ink: #111A24;
-  --color-muted: #56606B;
-  --color-line: #E4E8EC;
-  /* 3:1 on white: borders of inputs and controls (WCAG 1.4.11). */
-  --color-line-strong: #7D8792;
-  /* Secondary text that must stay AA on tinted grounds. */
-  --color-ink-soft: #3B4550;
+  --shadow-float: 0 10px 34px rgba(80, 84, 70, 0.14);
+  --shadow-pin: 0 3px 12px rgba(80, 84, 70, 0.2);
 
-  /* Legacy alias: older components use cyan-600 as the primary blue. */
-  --color-cyan-600: #1F6BB3;
+  /* Legacy names, mapped onto the palette above so pages not yet rebuilt don't
+     clash. New code uses the names above. */
+  --color-brand-50: #EEF5F6;
+  --color-brand-100: #E6F0F2;
+  --color-brand-200: #C7DCE2;
+  --color-brand-500: #41758A;
+  --color-brand-600: #41758A;
+  --color-brand-700: #386879;
+  --color-brand-800: #386879;
+  --color-brand-900: #41758A;
+
+  --color-accent-50: #FBF4EA;
+  --color-accent-100: #F8ECDC;
+  --color-accent-200: #F0DCC2;
+  --color-accent-500: #F8ECDC;
+  --color-accent-600: #F0DCC2;
+  --color-accent-700: #7F5426;
+  --color-accent-ink: #37474D;
+
+  --color-muted: #5C6D74;
+  --color-line-strong: #7C8D94;
+  --color-ink-soft: #5C6D74;
+  --color-cyan-600: #41758A;
 }
 
 @theme inline {
-  --font-sans: var(--font-plex), var(--font-plex-hebrew), system-ui, sans-serif;
-  --font-display: var(--font-bricolage), var(--font-plex-hebrew), system-ui, sans-serif;
+  --font-sans: var(--font-figtree), var(--font-heebo), var(--font-manrope-cyr), system-ui, sans-serif;
+  --font-display: var(--font-gilda), var(--font-frank-ruhl), var(--font-playfair-cyr), Georgia, serif;
 }
 
 @utility scrollbar-hide {
@@ -44,10 +66,10 @@
   &::-webkit-scrollbar { display: none; }
 }
 
-/* One visible focus ring everywhere. Unlayered on purpose so it wins over the
-   `outline-none` utilities scattered through older components. */
+/* One visible focus ring everywhere: 3px action, 2px away. Unlayered on purpose
+   so it wins over the `outline-none` utilities scattered through older components. */
 :focus-visible {
-  outline: 2px solid var(--color-brand-600);
+  outline: 3px solid var(--color-action);
   outline-offset: 2px;
 }
 
@@ -57,14 +79,22 @@
   outline: none;
 }
 .stretched-link:focus-visible::after {
-  outline: 2px solid var(--color-brand-600);
-  outline-offset: -2px;
+  outline: 3px solid var(--color-action);
+  outline-offset: -3px;
+}
+
+/* Gilda Display has one weight. Never fake a bold one (older components still
+   ask for font-extrabold on headings). */
+html {
+  font-synthesis-weight: none;
 }
 
 body {
   color: var(--color-ink);
-  background: #fff;
+  background: var(--color-bg);
   font-family: var(--font-sans);
+  font-size: 17px;
+  line-height: 1.5;
 }
 
 /* Critical layout fallbacks so main content shows in production if Tailwind is delayed or purged */

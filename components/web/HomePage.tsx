@@ -110,7 +110,7 @@ export function WebHomePage({
 
   return (
     <div className="min-h-screen bg-white font-sans text-ink">
-      <WebNavbar />
+      <WebNavbar showLocale={false} />
 
       {/* Hero */}
       <section className="bg-brand-50">

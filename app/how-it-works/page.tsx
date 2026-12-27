@@ -7,7 +7,7 @@ import HowItWorksPage from '@/components/web/HowItWorksPage';
 export default function HowItWorksRoute() {
   return (
     <>
-      <WebNavbar />
+      <WebNavbar showLocale={false} />
       <HowItWorksPage />
     </>
   );
