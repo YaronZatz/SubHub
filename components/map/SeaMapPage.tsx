@@ -81,7 +81,7 @@ function ToggleChip({ on, onClick, children }: { on: boolean; onClick: () => voi
 
 function BarField({ label, htmlFor, children }: { label: string; htmlFor: string; children: React.ReactNode }) {
   return (
-    <div className="min-w-0 flex-[1_1_140px] px-4 py-2.5 rounded-control focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-[-3px] focus-within:outline-action">
+    <div className="min-w-0 flex-[1_1_140px] px-4 py-2.5 field-cell rounded-control focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-[-3px] focus-within:outline-action">
       <label htmlFor={htmlFor} className="block text-sm text-mute">{label}</label>
       {children}
     </div>
@@ -335,7 +335,7 @@ export default function SeaMapPage() {
             />
             <datalist id="map-cities">{cityNames.map(n => <option key={n} value={n} />)}</datalist>
           </BarField>
-          <div className="min-w-0 flex-[1_1_140px] px-4 py-2.5 rounded-control focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-[-3px] focus-within:outline-action">
+          <div className="min-w-0 flex-[1_1_140px] px-4 py-2.5 field-cell rounded-control focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-[-3px] focus-within:outline-action">
             <span className="block text-sm text-mute" id="map-dates-label" aria-hidden="true">{c.dates}</span>
             <button type="button" onClick={openDates} aria-label={`${c.dates}: ${datesText}`} aria-expanded={filtersOpen} aria-controls="map-filters"
               className="block min-h-7 w-full py-0.5 text-start text-[17px] font-semibold text-ink focus-visible:outline-none">

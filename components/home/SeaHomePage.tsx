@@ -43,7 +43,7 @@ function DateField({ id, label, value, onChange, placeholder, min }: {
 }) {
   const [asDate, setAsDate] = useState(false);
   return (
-    <div className="min-w-0 flex-[1_1_150px] px-4 py-3 sm:px-5 rounded-control focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-[-3px] focus-within:outline-action">
+    <div className="min-w-0 flex-[1_1_150px] px-4 py-3 sm:px-5 field-cell rounded-control focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-[-3px] focus-within:outline-action">
       <label htmlFor={id} className="block text-sm text-mute">{label}</label>
       <input
         id={id}
@@ -165,7 +165,7 @@ export default function SeaHomePage() {
             >
               <DateField id="home-in" label={c.moveIn} value={moveIn} onChange={setMoveIn} placeholder={c.flexible} />
               <DateField id="home-out" label={c.moveOut} value={moveOut} onChange={setMoveOut} placeholder={c.flexible} min={moveIn || undefined} />
-              <div className="min-w-0 flex-[1_1_150px] px-4 py-3 sm:px-5 rounded-control focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-[-3px] focus-within:outline-action">
+              <div className="min-w-0 flex-[1_1_150px] px-4 py-3 sm:px-5 field-cell rounded-control focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-[-3px] focus-within:outline-action">
                 <label htmlFor="home-where" className="block text-sm text-mute">{c.where}</label>
                 <input
                   id="home-where"
@@ -179,7 +179,7 @@ export default function SeaHomePage() {
                 />
                 <datalist id="home-cities">{cities.map(n => <option key={n} value={n} />)}</datalist>
               </div>
-              <div className="min-w-0 flex-[1_1_150px] px-4 py-3 sm:px-5 rounded-control focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-[-3px] focus-within:outline-action">
+              <div className="min-w-0 flex-[1_1_150px] px-4 py-3 sm:px-5 field-cell rounded-control focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-[-3px] focus-within:outline-action">
                 <label htmlFor="home-budget" className="block text-sm text-mute">{c.budget}</label>
                 <select id="home-budget" value={budget} onChange={e => setBudget(e.target.value)} className={`${FIELD_INPUT} cursor-pointer appearance-none`}>
                   <option value="">{c.any}</option>

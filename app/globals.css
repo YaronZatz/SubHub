@@ -79,6 +79,12 @@
   outline: none;
 }
 
+/* Search bar cells draw the ring around the whole cell (label and field), so the field
+   inside doesn't draw a second one. */
+.field-cell :focus-visible {
+  outline: none;
+}
+
 /* Whole-card links: the ring goes on the card (drawn inside its edge so the
    card's rounded clipping can't hide it), not around the title text. */
 .stretched-link:focus-visible {
