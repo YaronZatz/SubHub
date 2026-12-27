@@ -43,7 +43,8 @@
     "check:public-fields": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/check-public-fields.mjs --project gen-lang-client-0322888127",
     "cleanup-deleted-listings": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/cleanup-deleted-listings.mjs",
     "test:migration-triggers": "node tests/migration-triggers/run.mjs",
-    "test:security": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test tests/security/unit.test.mjs && firebase emulators:exec --only firestore --project demo-subhub \"node --test --test-concurrency=1 tests/security/http.test.mjs\""
+    "test:security": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test tests/security/unit.test.mjs && firebase emulators:exec --only firestore --project demo-subhub \"node --test --test-concurrency=1 tests/security/http.test.mjs\"",
+    "delete-story-id-listings": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/delete-story-id-listings.mjs"
   },
   "engines": {
     "node": "22"
