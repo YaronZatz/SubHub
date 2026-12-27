@@ -44,9 +44,9 @@
 // Run it after the new functions are deployed (they write listing_private and
 // read it for older listings), so no listing is created the old way afterwards.
 
+import { gcloudToken } from './gcloudToken.mjs';
 import { readFileSync } from 'node:fs';
 import { initializeApp, cert } from 'firebase-admin/app';
-import { execSync } from 'node:child_process';
 import { getFirestore } from 'firebase-admin/firestore';
 import { migrateAll, migrateIds, restoreAll } from '../lib/privateFields.ts';
 
@@ -64,10 +64,7 @@ if (projectArg) {
   // firebase-admin's Firestore only takes a key or ADC, so use the underlying client.
   const { Firestore } = await import('@google-cloud/firestore');
   const { OAuth2Client } = await import('google-auth-library');
-  const token = () => ({
-    access_token: execSync('gcloud auth print-access-token', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(),
-    expiry_date: Date.now() + 30 * 60_000,
-  });
+  const token = gcloudToken;
   const authClient = new OAuth2Client();
   authClient.setCredentials(token());
   authClient.refreshHandler = async () => token();

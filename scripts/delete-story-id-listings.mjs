@@ -19,8 +19,8 @@
 // works: --key <path>; keep it outside the repository.
 //
 // Prints counts only: never listing IDs (they contain poster IDs), text or names.
+import { gcloudToken } from './gcloudToken.mjs';
 import { readFileSync } from 'node:fs';
-import { execSync } from 'node:child_process';
 import { deleteListing, photoFolders } from '../lib/accountDeletion.ts';
 import { isOwned } from '../lib/listingFields.ts';
 
@@ -37,10 +37,7 @@ if (projectArg) {
   const { Firestore } = await import('@google-cloud/firestore');
   const { Storage } = await import('@google-cloud/storage');
   const { OAuth2Client } = await import('google-auth-library');
-  const token = () => ({
-    access_token: execSync('gcloud auth print-access-token', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(),
-    expiry_date: Date.now() + 30 * 60_000,
-  });
+  const token = gcloudToken;
   const authClient = new OAuth2Client();
   authClient.setCredentials(token());
   authClient.refreshHandler = async () => token();

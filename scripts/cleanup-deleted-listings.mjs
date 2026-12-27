@@ -15,8 +15,8 @@
 // Prints listing IDs, ages and counts only: no owner IDs, no listing text.
 // Only listings with an owner are touched; a collected listing marked deleted
 // (none are expected) is reported and left alone.
+import { gcloudToken } from './gcloudToken.mjs';
 import { readFileSync } from 'node:fs';
-import { execSync } from 'node:child_process';
 import { deleteListing, isValidUid, listingPhotoPrefix } from '../lib/accountDeletion.ts';
 
 const args = process.argv.slice(2);
@@ -31,10 +31,7 @@ if (projectArg) {
   const { Firestore } = await import('@google-cloud/firestore');
   const { Storage } = await import('@google-cloud/storage');
   const { OAuth2Client } = await import('google-auth-library');
-  const token = () => ({
-    access_token: execSync('gcloud auth print-access-token', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(),
-    expiry_date: Date.now() + 30 * 60_000,
-  });
+  const token = gcloudToken;
   const authClient = new OAuth2Client();
   authClient.setCredentials(token());
   authClient.refreshHandler = async () => token();
