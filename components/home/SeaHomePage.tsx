@@ -26,6 +26,8 @@ import { seaPagesCopy } from '@/lib/seaPagesCopy';
 
 const SLIDES = [
   { key: 'sunset', src: '/home/beach-sunset.jpg', small: '/home/beach-sunset-1100.jpg', by: 'Eddy Shor', pos: '58% 60%' },
+  // Cropped on the right to leave out a hotel sign. Photographer not known, so no credit line.
+  { key: 'marina', src: '/home/marina.jpg', small: '/home/marina-1100.jpg', by: '', pos: '44% 30%' },
   { key: 'lifeguard', src: '/home/lifeguard.jpg', small: '/home/lifeguard-1100.jpg', by: 'Guy Tsror', pos: '60% 40%' },
 ] as const;
 const SLIDE_MS = 6000;
@@ -88,7 +90,7 @@ export default function SeaHomePage() {
     imageSizes: '100vw',
   });
   const current = SLIDES[slide];
-  const alt = (k: (typeof SLIDES)[number]['key']) => (k === 'sunset' ? c.photoSunset : c.photoLifeguard);
+  const alt = (k: (typeof SLIDES)[number]['key']) => (k === 'sunset' ? c.photoSunset : k === 'marina' ? c.photoMarina : c.photoLifeguard);
 
   // ── Search: opens the map with the same search applied.
   const [moveIn, setMoveIn] = useState('');
@@ -204,7 +206,7 @@ export default function SeaHomePage() {
                   <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className="rtl:-scale-x-100"><path d="M2 1l11 6-11 6z" fill="currentColor" /></svg>
                 )}
               </button>
-              <span>{alt(current.key)}. {c.photoBy(current.by)}</span>
+              <span>{alt(current.key)}{current.by ? `. ${c.photoBy(current.by)}` : ''}</span>
             </div>
           </div>
         </div>
