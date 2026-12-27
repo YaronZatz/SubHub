@@ -47,6 +47,8 @@ export function useCityScope(
   const [city, setCity] = useState<CityConfig | null>(null);
   const [polygons, setPolygons] = useState<NeighborhoodPolygon[] | null>(null);
   const [urlRead, setUrlRead] = useState(false);
+  /** Chosen by the map itself, not asked for: kept out of the URL. */
+  const [isDefault, setIsDefault] = useState(false);
 
   // Read the URL once on mount.
   useEffect(() => {
@@ -54,10 +56,8 @@ export function useCityScope(
     const c = getCity(p.get('city'));
     const areaSlug = p.get('area');
     const type = p.get('type');
-    if (c) {
-      setCity(c);
-      setCityFlyTo(c.center);
-    }
+    // The map frames the city's own places itself; only an area moves the map here.
+    if (c) setCity(c);
     if (c || isPropertyType(type)) {
       setFilters(f => ({
         ...f,
@@ -88,12 +88,12 @@ export function useCityScope(
     const p = new URLSearchParams(window.location.search);
     const set = (k: string, v: string | undefined) => (v ? p.set(k, v) : p.delete(k));
     const typeParam = filters.propertyType ?? (filters.type ? FROM_SUBLET_TYPE[filters.type] : undefined);
-    set('city', city?.slug);
+    set('city', isDefault ? undefined : city?.slug);
     set('area', city ? filters.area : undefined);
     set('type', typeParam);
     const qs = p.toString();
     window.history.replaceState(window.history.state, '', qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
-  }, [urlRead, city, filters.area, filters.type, filters.propertyType]);
+  }, [urlRead, city, isDefault, filters.area, filters.type, filters.propertyType]);
 
   const matches = useCallback((s: Sublet) => {
     if (city && !isInCity(s.city, city)) return false;
@@ -105,8 +105,12 @@ export function useCityScope(
     return true;
   }, [city, polygons, filters.area, filters.propertyType]);
 
+  /** Open on a city without moving the map: the map frames its own places. */
+  const chooseCity = useCallback((c: CityConfig) => { setCity(c); setIsDefault(true); }, []);
+
   const clearScope = useCallback(() => {
     setCity(null);
+    setIsDefault(false);
     setFilters(f => ({ ...f, area: undefined, propertyType: undefined }));
   }, [setFilters]);
 
@@ -117,6 +121,9 @@ export function useCityScope(
     /** False while an area filter waits for its polygons (avoid flashing "no results"). */
     ready: !filters.area || !!polygons,
     clearScope,
+    chooseCity,
+    /** True once the URL has been read, so a default can't override a shared link. */
+    urlRead,
     activeCount: (city ? 1 : 0) + (filters.area ? 1 : 0) + (filters.propertyType ? 1 : 0),
   };
 }

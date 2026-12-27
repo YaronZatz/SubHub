@@ -19,7 +19,7 @@ interface PhotoUploaderProps {
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5MB
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
-function compressImage(file: File): Promise<string> {
+export function compressImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (e) => {

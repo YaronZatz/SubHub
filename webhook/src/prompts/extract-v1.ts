@@ -7,7 +7,7 @@
  *   node eval/run-extract-eval.js
  */
 
-export const EXTRACT_PROMPT_VERSION = 'v1.1';
+export const EXTRACT_PROMPT_VERSION = 'v1.2';
 export const EXTRACT_MODEL = 'gemini-2.5-flash';
 
 export function buildExtractionPrompt(postText: string, groupName?: string): string {
@@ -63,7 +63,7 @@ Return strict JSON. Follow every rule below exactly.
     "private_room" — a private bedroom inside a shared apartment (חדר בדירת שותפים)
     "shared_room"  — a bed or space in a room shared with others (חדר משותף, מיטה בחדר)
     "unknown"      — the post does not make it clear. Do not guess "entire".
-- ai_summary: one Airbnb-style marketing sentence in English (evocative, factual, 10–15 words). Always English regardless of post language.
+- ai_summary: one calm, factual sentence in English, 12 to 22 words. Facts first: what the place is (studio, room, or the number of rooms), the area, one concrete feature the post states (for example a balcony, a yard, a sea view, lots of light), then the dates if given. Plain words, no sales language: never use words such as charming, stunning, exceptional, amazing, cozy, perfect, ideal, dream, luxurious or sought-after, and never open with "Discover", "Experience" or "Welcome". No exclamation marks, no emoji. Only facts the post states. Always English regardless of post language.
 
 POST TEXT:
 "${postText}"`;

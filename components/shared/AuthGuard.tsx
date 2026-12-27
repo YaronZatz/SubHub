@@ -1,72 +1,25 @@
 'use client';
 
-import React, { useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import React from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import WebNavbar from '@/components/web/WebNavbar';
-import AuthModal from '@/components/shared/AuthModal';
-
-interface AuthGuardProps {
-  children: React.ReactNode;
-}
+import SignInPage from '@/components/account/SignInPage';
+import { LoadingBlock } from '@/components/ui/Spinner';
+import type { SignInReason } from '@/lib/stage5Copy';
 
 /**
- * Wraps a page that requires authentication.
- *
- * - While checking auth: full-page spinner.
- * - Not logged in: shows AuthModal immediately. Closing without signing in
- *   navigates back to /map. Signing in shows the protected content.
- * - Logged in: renders children.
+ * A page that needs an account. While sign-in is checked, a quiet placeholder;
+ * signed out, the sign-in page itself (design/pictures 11 and 12) in its place,
+ * and the page appears as soon as the visitor signs in.
  */
-export default function AuthGuard({ children }: AuthGuardProps) {
+export default function AuthGuard({ children, reason = 'general' }: { children: React.ReactNode; reason?: SignInReason }) {
   const { user, isLoading } = useAuth();
-  const router = useRouter();
-
-  // Track whether the modal was closed after a successful sign-in so we
-  // don't redirect the user back to /map when they just authenticated.
-  const authSucceededRef = useRef(false);
-
   if (isLoading) {
     return (
-      <div className="min-h-screen flex flex-col">
-        <WebNavbar />
-        <div className="flex-1 flex items-center justify-center">
-          <div className="w-8 h-8 border-4 border-brand-600/20 border-t-brand-600 rounded-full animate-spin" />
-        </div>
+      <div className="min-h-screen bg-bg px-[clamp(20px,4vw,56px)] py-24" aria-hidden="true">
+        <LoadingBlock className="mx-auto h-[320px] max-w-[1280px]" />
       </div>
     );
   }
-
-  if (!user) {
-    return (
-      <>
-        {/* Auth wall — visible briefly behind the modal */}
-        <div className="min-h-screen flex flex-col bg-brand-50">
-          <WebNavbar />
-          <div className="flex-1 flex items-center justify-center">
-            <div className="w-8 h-8 border-4 border-line rounded-full" />
-          </div>
-        </div>
-
-        {/* Auth modal — always shown, can't be dismissed without action */}
-        <AuthModal
-          reason="general"
-          initialMode="signup"
-          onSuccess={() => {
-            authSucceededRef.current = true;
-          }}
-          onClose={() => {
-            if (!authSucceededRef.current) {
-              // User closed without signing in — send them to the map
-              router.push('/map');
-            }
-            // Reset in case this component re-mounts somehow
-            authSucceededRef.current = false;
-          }}
-        />
-      </>
-    );
-  }
-
+  if (!user) return <SignInPage reason={reason} />;
   return <>{children}</>;
 }

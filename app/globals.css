@@ -73,6 +73,12 @@
   outline-offset: 2px;
 }
 
+/* Headings and panels the page moves focus to (tabindex -1) can't be reached with
+   Tab, so they get no ring: focus lands there only to start reading from it. */
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
 /* Whole-card links: the ring goes on the card (drawn inside its edge so the
    card's rounded clipping can't hide it), not around the title text. */
 .stretched-link:focus-visible {

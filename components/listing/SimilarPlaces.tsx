@@ -25,8 +25,10 @@ function score(base: Sublet, s: Sublet): number {
   return v;
 }
 
-export default function SimilarPlaces({ sublet, language, currency, now }: {
+export default function SimilarPlaces({ sublet, language, currency, now, bare = false }: {
   sublet: Sublet;
+  /** Taken page: the cards only, under that page's own heading. */
+  bare?: boolean;
   language: string;
   currency: string;
   now: number | null;
@@ -54,10 +56,12 @@ export default function SimilarPlaces({ sublet, language, currency, now }: {
   if (!items || items.length === 0) return null;
 
   return (
-    <section aria-labelledby="similar-heading" className="px-[clamp(20px,4vw,56px)] pb-16">
-      <h2 id="similar-heading" className="m-0 mb-[22px] font-display text-[clamp(32px,3.4vw,40px)] leading-[1.1] text-ink">
-        {seaCopy(language).ifTaken}
-      </h2>
+    <section aria-labelledby={bare ? undefined : 'similar-heading'} aria-label={bare ? seaCopy(language).ifTaken : undefined} className="px-[clamp(20px,4vw,56px)] pb-16">
+      {!bare && (
+        <h2 id="similar-heading" className="m-0 mb-[22px] font-display text-[clamp(32px,3.4vw,40px)] leading-[1.1] text-ink">
+          {seaCopy(language).ifTaken}
+        </h2>
+      )}
       <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-7 p-0">
         {items.map(s => (
           <li key={s.id}>

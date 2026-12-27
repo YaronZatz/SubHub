@@ -26,6 +26,8 @@ export interface PlaceCardProps {
   selected?: boolean;
   /** Gentle flag under the text, on warm. */
   note?: string;
+  /** Replaces the quiet last line (Saved shows the dates and says "may be taken" in the flag). */
+  lastLine?: string;
   onSelect?: (id: string | null) => void;
   onOpen?: () => void;
   /** Home page: larger name, and the place and dates on one line ("Givatayim, 2 bedrooms. Until May 31"). */
@@ -55,12 +57,12 @@ export function PhotoOrArea({ src, area, alt, className }: { src: string | null;
   );
 }
 
-export default function PlaceCard({ sublet: s, language, currency, now, photoClass = 'h-[190px]', selected = false, note, onSelect, onOpen, variant = 'list' }: PlaceCardProps) {
+export default function PlaceCard({ sublet: s, language, currency, now, photoClass = 'h-[190px]', selected = false, note, lastLine, onSelect, onOpen, variant = 'list' }: PlaceCardProps) {
   const c = seaCopy(language);
   const name = listingName(s, language);
   const area = cardName(s, language);
   const place = cardPlaceLine(s, language);
-  const last = cardLastLine(s, language, now);
+  const last = lastLine ?? cardLastLine(s, language, now);
   const price = priceDisplay(s) === 'ok'
     ? formatPrice(s.price, currency as CurrencyCode, intlLocale(language), s.currency)
     : null;

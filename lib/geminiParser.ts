@@ -214,7 +214,7 @@ Return strict JSON matching the schema. Rules:
 - rooms.floorAreaUnit: "sqm" or "sqft"
 - amenities: set each boolean to true only if explicitly mentioned
 - category: exactly "Entire Place", "Room in Shared", or "Studio"
-- ai_summary: one short marketing sentence (always write in English, regardless of the post language)
+- ai_summary: one calm, factual sentence in English, 12 to 22 words. Facts first: what the place is (studio, room, or the number of rooms), the area, one concrete feature the post states (for example a balcony, a yard, a sea view, lots of light), then the dates if given. Plain words, no sales language: never use words such as charming, stunning, exceptional, amazing, cozy, perfect, ideal, dream, luxurious or sought-after, and never open with "Discover", "Experience" or "Welcome". No exclamation marks, no emoji. Only facts the post states. Always English regardless of post language.
 
 POST TEXT:
 "${rawText}"`;

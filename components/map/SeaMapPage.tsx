@@ -6,7 +6,7 @@ import WebNavbar from '@/components/web/WebNavbar';
 import PlaceCard from '@/components/ui/PlaceCard';
 import { LoadingBlock } from '@/components/ui/Spinner';
 import { buttonClass } from '@/components/ui/Button';
-import AlertsSheet from '@/components/alerts/AlertsSheet';
+import Link from 'next/link';
 import AuthModal from '@/components/shared/AuthModal';
 import { persistenceService } from '@/services/persistenceService';
 import { useSaved } from '@/contexts/SavedContext';
@@ -16,9 +16,9 @@ import { CurrencyCode, SubletType, type Filters, type Sublet } from '@/types';
 import { CITY_CENTERS } from '@/constants';
 import { matchesFreeText } from '@/lib/searchMatch';
 import { useCityScope } from '@/hooks/useCityScope';
+import { CITIES, isInCity } from '@/lib/areas/cities';
 import { postTime } from '@/lib/freshness';
 import { INITIAL_FILTERS, PRICE_MAX_ILS, matchesFilters } from '@/lib/listingFilters';
-import { alertCriteriaFrom, alertCriteriaChips } from '@/lib/alertCriteria';
 import { useMountedNow } from '@/hooks/useNow';
 import { track, trackVisit } from '@/lib/analytics';
 import { formatPrice } from '@/utils/formatters';
@@ -40,7 +40,7 @@ const MapVisualizer = dynamic(() => import('@/components/MapVisualizer'), { ssr:
 // open the same view: ?q=Florentin&from=2027-01-01&to=2027-02-01&max=5000.
 
 type Stay = 'weeks' | 'months' | 'year';
-type Sort = 'newest' | 'priceAsc' | 'priceDesc';
+type Sort = 'complete' | 'newest' | 'priceAsc' | 'priceDesc';
 
 /** Monthly budget choices, in shekels (shown in the visitor's currency). */
 const BUDGETS = [3000, 4000, 5000, 6000, 8000, 10000, 15000];
@@ -57,6 +57,9 @@ function stayOf(s: Sublet): Stay | null {
 
 const hasPhoto = (s: Sublet) => (s.images ?? []).some(isDirectImageUrl);
 const hasExactDates = (s: Sublet) => !!isoDate(s.startDate) && !!isoDate(s.endDate);
+/** "Most complete first": three or more photos, a price and at least one date. */
+const isComplete = (s: Sublet) =>
+  (s.images ?? []).filter(isDirectImageUrl).length >= 3 && priceDisplay(s) === 'ok' && (!!isoDate(s.startDate) || !!isoDate(s.endDate));
 
 interface Extra { stay: Stay | null; photos: boolean; exactDates: boolean }
 const INITIAL_EXTRA: Extra = { stay: null, photos: true, exactDates: false };
@@ -103,11 +106,10 @@ export default function SeaMapPage() {
   const [filters, setFilters] = useState<Filters>(INITIAL_FILTERS);
   const [extra, setExtra] = useState<Extra>(INITIAL_EXTRA);
   const [where, setWhere] = useState('');
-  const [sort, setSort] = useState<Sort>('newest');
+  const [sort, setSort] = useState<Sort>('complete');
   const [selectedId, setSelectedId] = useState<string | undefined>();
   const [cityFlyTo, setCityFlyTo] = useState<{ lat: number; lng: number; zoom?: number } | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [alertsOpen, setAlertsOpen] = useState<null | 'feed' | 'empty_state'>(null);
   const [urlRead, setUrlRead] = useState(false);
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const moveInRef = useRef<HTMLInputElement>(null);
@@ -124,6 +126,9 @@ export default function SeaMapPage() {
 
   // ?city=…&area=…&type=… from the city page and shared links.
   const scope = useCityScope(filters, setFilters, setCityFlyTo);
+  // With nothing asked for, open on the city with the most places (today Tel Aviv).
+  const defaultCityDone = useRef(false);
+  const [byDefault, setByDefault] = useState(false);
 
   // ?q=…&from=…&to=…&max=…&listing=… from the home search and the listing page.
   useEffect(() => {
@@ -161,6 +166,18 @@ export default function SeaMapPage() {
     window.history.replaceState(window.history.state, '', qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
   }, [urlRead, where, filters.startDate, filters.endDate, filters.maxPrice]);
 
+  useEffect(() => {
+    if (defaultCityDone.current || isLoading || !urlRead || !scope.urlRead || sublets.length === 0) return;
+    defaultCityDone.current = true;
+    const p = new URLSearchParams(window.location.search);
+    if (scope.city || p.get('q') || p.get('listing') || p.get('area')) return;
+    const best = Object.values(CITIES)
+      .map(city => ({ city, n: sublets.filter(s => isInCity(s.city, city)).length }))
+      .sort((a, b) => b.n - a.n)[0];
+    if (best && best.n > 0) { scope.chooseCity(best.city); setByDefault(true); }
+  }, [isLoading, urlRead, scope, sublets]);
+  const seeAllCities = () => { scope.clearScope(); setByDefault(false); };
+
   // "On the map" from a listing page: pick its pin once the places are in.
   useEffect(() => {
     const id = pendingListing.current;
@@ -183,7 +200,8 @@ export default function SeaMapPage() {
   const results = useMemo(() => run(filters, extra, where), [run, filters, extra, where]);
   const sorted = useMemo(() => {
     const list = [...results];
-    if (sort === 'newest') list.sort((a, b) => postTime(b).ts - postTime(a).ts);
+    if (sort === 'complete') list.sort((a, b) => Number(isComplete(b)) - Number(isComplete(a)) || postTime(b).ts - postTime(a).ts);
+    else if (sort === 'newest') list.sort((a, b) => postTime(b).ts - postTime(a).ts);
     else {
       const ils = (s: Sublet) => (priceDisplay(s) === 'ok' ? convertAmount(s.price, s.currency || 'ILS', 'ILS') : Infinity);
       list.sort((a, b) => (sort === 'priceAsc' ? ils(a) - ils(b) : (ils(b) === Infinity ? -1 : ils(b)) - (ils(a) === Infinity ? -1 : ils(a))));
@@ -204,8 +222,9 @@ export default function SeaMapPage() {
     sublets.forEach(s => { if (s.city) counts.set(s.city, (counts.get(s.city) ?? 0) + 1); });
     return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([n]) => n);
   }, [sublets]);
+  // "Around Tel Aviv": the everyday name, without "-Yafo".
   const scopeName = scope.area ? (language === 'he' ? scope.area.he : scope.area.en)
-    : scope.city ? (language === 'he' ? scope.city.he : scope.city.en) : null;
+    : scope.city ? (language === 'he' ? scope.city.he : scope.city.en).replace(/-(Yafo|יפו)$/, '') : null;
   const heading = where.trim() ? c.around(where.trim()) : scopeName ? c.around(scopeName) : c.allPlaces;
 
   const openDates = () => {
@@ -269,16 +288,26 @@ export default function SeaMapPage() {
     }
   }, []);
 
-  const alertCriteria = useMemo(() => alertCriteriaFrom(filters, scope.city ?? null, where), [filters, scope.city, where]);
+  // The map's search, carried over to the alerts page.
+  const alertsHref = useMemo(() => {
+    const p = new URLSearchParams();
+    const q = where.trim() || (scope.city ? scopeName ?? '' : '');
+    if (q) p.set('q', q);
+    if (filters.maxPrice < PRICE_MAX_ILS) p.set('max', String(filters.maxPrice));
+    if (filters.startDate) p.set('from', filters.startDate);
+    if (filters.endDate) p.set('to', filters.endDate);
+    if (filters.type) p.set('kind', filters.type);
+    return p.toString() ? `/alerts?${p}` : '/alerts';
+  }, [where, scope.city, scopeName, filters.maxPrice, filters.startDate, filters.endDate, filters.type]);
   const ready = !isLoading && scope.ready && urlRead;
 
   const alertsCard = (title: string, surface: 'feed' | 'empty_state') => (
     <div className="flex flex-col justify-center gap-3 rounded-photo bg-warm p-[22px]">
       <p className="font-display text-[26px] leading-[1.15]">{title}</p>
       <p>{c.notHereBody}</p>
-      <button type="button" onClick={() => setAlertsOpen(surface)} aria-haspopup="dialog" className={buttonClass('filled', 'md', 'self-start min-h-12 text-base')}>
+      <Link href={alertsHref} className={buttonClass('filled', 'md', 'self-start min-h-12 text-base')}>
         {c.getAlerts}
-      </button>
+      </Link>
     </div>
   );
 
@@ -299,7 +328,7 @@ export default function SeaMapPage() {
               type="search"
               list="map-cities"
               value={where}
-              onChange={e => setWhere(e.target.value)}
+              onChange={e => { setWhere(e.target.value); if (byDefault) seeAllCities(); }}
               placeholder={c.anyCity}
               autoComplete="off"
               className={BAR_INPUT}
@@ -435,11 +464,19 @@ export default function SeaMapPage() {
             ) : (
               <>
                 <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-5 gap-y-1">
-                  <h1 className="font-display text-[36px] leading-[1.1]">{heading}</h1>
+                  <div>
+                    <h1 className="font-display text-[36px] leading-[1.1]">{heading}</h1>
+                    {scope.city && !where.trim() && (
+                      <button type="button" onClick={seeAllCities} className="min-h-11 text-base font-semibold text-ink underline underline-offset-4 hover:text-action">
+                        {c.seeAllCities}
+                      </button>
+                    )}
+                  </div>
                   <label className="text-mute">
                     <span className="sr-only">{c.orderLabel}</span>
                     <select value={sort} onChange={e => setSort(e.target.value as Sort)}
                       className="min-h-11 cursor-pointer appearance-none border-0 bg-transparent text-end text-mute hover:text-ink">
+                      <option value="complete">{c.mostComplete}</option>
                       <option value="newest">{c.newestFirst}</option>
                       <option value="priceAsc">{c.lowestFirst}</option>
                       <option value="priceDesc">{c.highestFirst}</option>
@@ -482,16 +519,6 @@ export default function SeaMapPage() {
         </section>
       </div>
 
-      {alertsOpen && (
-        <AlertsSheet
-          criteria={alertCriteria}
-          chips={alertCriteriaChips(alertCriteria, scope.city ?? null, language, currency)}
-          surface={alertsOpen}
-          language={language}
-          currency={currency}
-          onClose={() => setAlertsOpen(null)}
-        />
-      )}
       {savedAuthModal && (
         <AuthModal reason="save" initialMode="signup" onSuccess={closeSavedAuthModal} onClose={closeSavedAuthModal} />
       )}

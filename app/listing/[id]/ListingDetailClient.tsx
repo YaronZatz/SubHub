@@ -5,6 +5,9 @@ import WebNavbar from '@/components/web/WebNavbar';
 import SiteFooter from '@/components/shared/SiteFooter';
 import ListingGallery from '@/components/listing/ListingGallery';
 import SimilarPlaces from '@/components/listing/SimilarPlaces';
+import ProblemView, { lifeguardPhoto } from '@/components/shared/ProblemView';
+import { stage5Copy } from '@/lib/stage5Copy';
+import { seaPagesCopy } from '@/lib/seaPagesCopy';
 import DateStrip from '@/components/ui/DateStrip';
 import { Button, ButtonLink, buttonClass } from '@/components/ui/Button';
 import { LoadingBlock } from '@/components/ui/Spinner';
@@ -73,16 +76,6 @@ function DetailSkeleton() {
         <LoadingBlock className="h-14 w-2/3 max-w-[560px]" />
         <LoadingBlock className="h-6 w-1/3 max-w-[300px]" />
       </div>
-    </div>
-  );
-}
-
-function Problem({ title, body, children }: { title: string; body: string; children: React.ReactNode }) {
-  return (
-    <div className={`${PAD} flex min-h-[50vh] flex-col justify-center gap-5 py-16`}>
-      <h1 className="m-0 font-display text-[clamp(40px,5vw,64px)] leading-[1.04] text-ink">{title}</h1>
-      <p className="m-0 max-w-[34rem] text-lg text-ink">{body}</p>
-      <div className="flex flex-wrap gap-3">{children}</div>
     </div>
   );
 }
@@ -282,6 +275,9 @@ export default function ListingDetailClient({
   const isTaken = sublet?.status === ListingStatus.TAKEN;
   // Owners manage their listing here (this used to live only on the old /listings overlay).
   const isOwner = !!user && !!sublet?.ownerId && sublet.ownerId === user.id;
+  const showTaken = !isOwner && (sublet?.status === ListingStatus.TAKEN || sublet?.status === ListingStatus.FILLED);
+  const s5 = stage5Copy(lang);
+  const pc = seaPagesCopy(lang);
   const canEdit = isOwner && !!sublet && ![
     ListingStatus.FILLED, ListingStatus.DELETED, ListingStatus.TAKEN, ListingStatus.EXPIRED,
   ].includes(sublet.status);
@@ -396,14 +392,27 @@ export default function ListingDetailClient({
         {isLoading ? (
           <DetailSkeleton />
         ) : fetchError ? (
-          <Problem title={c.loadErrorTitle} body={c.loadErrorBody}>
+          <ProblemView title={c.loadErrorTitle} body={<p className="m-0">{c.loadErrorBody}</p>} photo={lifeguardPhoto(pc.photoLifeguard, pc.photoBy('Guy Tsror'))}>
             <Button onClick={loadFromClient}>{c.tryAgain}</Button>
             <ButtonLink href="/" variant="outlined" size="lg">{c.goHome}</ButtonLink>
-          </Problem>
+          </ProblemView>
         ) : notFound || !sublet ? (
-          <Problem title={c.notFoundTitle} body={c.notFoundBody}>
+          <ProblemView title={c.notFoundTitle} body={<p className="m-0">{c.notFoundBody}</p>} photo={lifeguardPhoto(pc.photoLifeguard, pc.photoBy('Guy Tsror'))}>
             <ButtonLink href="/map">{c.seeTheMap}</ButtonLink>
-          </Problem>
+          </ProblemView>
+        ) : showTaken ? (
+          // "This one's taken." (design/pictures 15 and 16): three live places instead.
+          <div className="mx-auto max-w-[1280px]">
+            <div className={`${PAD} flex flex-col gap-5 pb-10 pt-[clamp(36px,5vw,64px)]`}>
+              <h1 className="m-0 font-display text-[clamp(40px,5vw,64px)] leading-[1.04] text-ink">{s5.takenTitle}</h1>
+              <p className="m-0 max-w-[34rem] text-lg text-ink">{s5.takenBody(title)}</p>
+              <div className="flex flex-wrap gap-3">
+                <ButtonLink href="/map">{s5.seeTheMap}</ButtonLink>
+                <ButtonLink href={`/alerts?q=${encodeURIComponent(area)}`} variant="outlined" size="lg">{s5.getAlerts}</ButtonLink>
+              </div>
+            </div>
+            <SimilarPlaces sublet={sublet} language={lang} currency={currency} now={now} bare />
+          </div>
         ) : (
           <>
             <div className="mx-auto max-w-[1280px]">

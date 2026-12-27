@@ -26,3 +26,9 @@ export const MAP_STYLES: google.maps.MapTypeStyle[] = [
   { featureType: 'administrative', elementType: 'labels.text.fill', stylers: [{ color: '#5C6D74' }] },
   { featureType: 'administrative', elementType: 'geometry.stroke', stylers: [{ visibility: 'off' }] },
 ];
+
+/** Around Tel Aviv: Google's town names off, MapVisualizer draws them clear of the pins. */
+export const METRO_STYLES: google.maps.MapTypeStyle[] = [
+  ...MAP_STYLES,
+  { featureType: 'administrative.locality', elementType: 'labels', stylers: [{ visibility: 'off' }] },
+];

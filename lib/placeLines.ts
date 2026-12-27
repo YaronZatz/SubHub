@@ -1,5 +1,6 @@
 import type { Sublet } from '@/types';
-import { areaName } from '@/lib/listingName';
+import { areaName, nameParts } from '@/lib/listingName';
+import { localizedCity } from '@/lib/locationUtils';
 import { displayBedrooms, displayTitle } from '@/lib/listingDisplay';
 import { propertyTypeOf } from '@/lib/propertyType';
 import { freshness, relativeAge, postTime } from '@/lib/freshness';
@@ -40,15 +41,23 @@ export function cardName(s: Sublet, lang: string): string {
   return areaName(s, lang) ?? displayTitle(s, lang);
 }
 
-/** "Givatayim, 2 bedrooms" or "Florentin, studio": where, then what (design/screens/Map.html). */
+/**
+ * The line under a card's title: only what the title doesn't already say.
+ * "A studio in Florentin" gets "Tel Aviv"; "A balcony and a yard in
+ * Givatayim" gets "2 bedrooms". Empty when the title says it all.
+ */
 export function cardPlaceLine(s: Sublet, lang: string): string {
-  const where = areaName(s, lang);
-  const beds = displayBedrooms(s);
-  const kind = kindLabel(s, lang);
-  const what = beds !== null && propertyTypeOf(s) !== 'studio'
-    ? seaCopy(lang).bedrooms(beds)
-    : kind?.toLocaleLowerCase(intlLocale(lang)) ?? null;
-  const line = [where, what].filter(Boolean).join(', ');
+  const said = nameParts(s, lang);
+  const city = said.areaIsNeighbourhood ? localizedCity(s, lang)?.trim() || null : null;
+  let what: string | null = null;
+  if (!said.saysKind) {
+    const beds = displayBedrooms(s);
+    const type = propertyTypeOf(s);
+    what = beds !== null && type === 'entire'
+      ? seaCopy(lang).bedrooms(beds)
+      : type === 'entire' ? null : kindLabel(s, lang)?.toLocaleLowerCase(intlLocale(lang)) ?? null;
+  }
+  const line = [city, what].filter(Boolean).join(', ');
   return line.charAt(0).toLocaleUpperCase(intlLocale(lang)) + line.slice(1);
 }
 

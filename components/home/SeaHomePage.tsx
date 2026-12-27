@@ -12,15 +12,12 @@ import { buttonClass } from '@/components/ui/Button';
 import { persistenceService } from '@/services/persistenceService';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useCurrency } from '@/contexts/CurrencyContext';
-import { ListingStatus, type CurrencyCode, type Sublet } from '@/types';
+import type { CurrencyCode, Sublet } from '@/types';
+import { featuredHomes } from '@/lib/featuredHomes';
 import { useMountedNow } from '@/hooks/useNow';
 import { track, trackVisit } from '@/lib/analytics';
 import { formatPrice } from '@/utils/formatters';
 import { intlLocale } from '@/lib/languages';
-import { isDirectImageUrl } from '@/utils/imageUtils';
-import { isoDate } from '@/lib/placeLines';
-import { priceDisplay } from '@/lib/listingDisplay';
-import { postTime } from '@/lib/freshness';
 import { seaPagesCopy } from '@/lib/seaPagesCopy';
 
 // The home page (design/screens/Home.html, pictures 01 and 03): the city photo
@@ -35,24 +32,6 @@ const SLIDE_MS = 6000;
 
 /** Monthly budget choices, in shekels (shown in the visitor's currency). */
 const BUDGETS = [3000, 4000, 5000, 6000, 8000, 10000, 15000];
-
-/**
- * Featured homes, from public data only. A sign, an ad or a poster is almost
- * always a single image, while a real home is photographed from several angles,
- * so a featured place needs at least four photos. It also needs a real monthly
- * price and at least one date, and it can't be marked taken. Newest first.
- * Listings hidden as not a sublet (lib/listingQuality.ts) never get here.
- */
-export function featuredHomes(list: Sublet[], count = 3): Sublet[] {
-  return list
-    .filter(s =>
-      s.status !== ListingStatus.TAKEN &&
-      priceDisplay(s) === 'ok' &&
-      (s.images ?? []).filter(isDirectImageUrl).length >= 4 &&
-      (!!isoDate(s.startDate) || !!isoDate(s.endDate)))
-    .sort((a, b) => postTime(b).ts - postTime(a).ts)
-    .slice(0, count);
-}
 
 const FIELD_INPUT = 'block w-full min-h-7 border-0 bg-transparent p-0 py-0.5 text-[17px] sm:text-lg font-semibold text-ink placeholder:font-semibold placeholder:text-ink focus:outline-none focus-visible:outline-none';
 
@@ -264,8 +243,8 @@ export default function SeaHomePage() {
       </section>
 
       {/* ── Where the places come from ── */}
-      <section className="mx-auto max-w-[1280px]">
-        <div className="flex flex-wrap items-center justify-between gap-x-16 gap-y-7 bg-warm px-[clamp(20px,4vw,56px)] py-[clamp(40px,5vw,64px)]">
+      <section className="bg-warm">
+        <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-x-16 gap-y-7 px-[clamp(20px,4vw,56px)] py-[clamp(40px,5vw,64px)]">
           <p className="max-w-[680px] flex-[1_1_420px] text-[21px]">{c.bandText}</p>
           <Link href="/post" className={buttonClass('filled', 'md', 'px-7 text-lg')}>{c.bandCta}</Link>
         </div>

@@ -36,8 +36,9 @@ function Help({ id, help, missing, error }: { id: string; help?: string; missing
   );
 }
 
-export function Field({ label, help, missing, error, className = '', ...input }: Common & React.InputHTMLAttributes<HTMLInputElement>) {
-  const id = useId();
+export function Field({ label, help, missing, error, className = '', ...input }: Common & React.InputHTMLAttributes<HTMLInputElement> & { ref?: React.Ref<HTMLInputElement> }) {
+  const autoId = useId();
+  const id = input.id ?? autoId;
   const helpId = `${id}-help`;
   const hasHelp = !!(help || missing || error);
   return (
@@ -56,7 +57,8 @@ export function Field({ label, help, missing, error, className = '', ...input }:
 }
 
 export function TextArea({ label, help, missing, error, className = '', ...input }: Common & React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  const id = useId();
+  const autoId = useId();
+  const id = input.id ?? autoId;
   const helpId = `${id}-help`;
   const hasHelp = !!(help || missing || error);
   return (

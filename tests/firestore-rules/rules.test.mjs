@@ -224,9 +224,11 @@ check('collected post: text, phones and author now private, public fields gone',
   !('original_text' in m1) && !('phone_numbers' in m1) && !('author_id' in m1) && m1.ai_summary === 's'
   && p1.original_text === 'Call 050-111-1111' && p1.phone_numbers[0] === '+972501111111' && p1.author_id === 'Dana' && p1.createdAt === 1700000000000);
 const m2 = (await admin.doc('listings/M2').get()).data();
-check('older collected post: legacy text and poster name now private',
-  !('originalText' in m2) && !('authorName' in m2) && m2.postID === 'p2'
-  && (await admin.doc('listing_private/M2').get()).data().authorName === 'Yossi');
+// Public fields are an allowlist (lib/listingFields.ts), so the Facebook post ID moves too.
+const p2 = (await admin.doc('listing_private/M2').get()).data();
+check('older collected post: legacy text, poster name and post ID now private',
+  !('originalText' in m2) && !('authorName' in m2) && !('postID' in m2)
+  && p2.authorName === 'Yossi' && p2.postID === 'p2');
 const m3 = (await admin.doc('listings/M3').get()).data();
 check("posted listing: the owner's own description and display name stay public, the pipeline copy moves",
   m3.originalText === 'My own description' && m3.authorName === 'Owner Name' && !('original_text' in m3));

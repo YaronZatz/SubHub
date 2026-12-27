@@ -11,12 +11,13 @@ import { getCurrencySymbol, formatPrice } from '../utils/formatters';
 import { convertAmount } from '../lib/currencyService';
 import { NavigationIcon } from './Icons';
 import { isDirectImageUrl, enhanceImageUrl } from '../utils/imageUtils';
-import { MAP_STYLES } from '../lib/mapStyles';
+import { MAP_STYLES, METRO_STYLES } from '../lib/mapStyles';
 import { priceDisplay } from '../lib/listingDisplay';
 import { listingName } from '../lib/listingName';
 import { cardDates } from '../lib/placeLines';
 import { seaCopy } from '../lib/seaCopy';
-import { MAP_AREA_LABELS } from '../lib/areas/mapLabels';
+import { MAP_AREA_LABELS, MAP_CITY_LABELS, METRO_BOUNDS } from '../lib/areas/mapLabels';
+import { seaPagesCopy } from '../lib/seaPagesCopy';
 import { track } from '../lib/analytics';
 import { intlLocale } from '@/lib/languages';
 
@@ -47,6 +48,60 @@ function markerHtml(priceText: string, label: string, taken: boolean, selected: 
 /** An area name drawn above the pins; it never takes clicks, so pins under it still work. */
 function areaLabelHtml(name: string) {
   return `<span class="block whitespace-nowrap text-[15px] font-semibold text-mute" style="text-shadow:0 0 3px #F3F5F2,0 0 3px #F3F5F2,0 0 6px #F3F5F2">${escapeHtml(name)}</span>`;
+}
+
+/** A town name: larger than an area name, and also never under a pin. */
+function cityLabelHtml(name: string) {
+  return `<span class="block whitespace-nowrap text-[17px] font-semibold text-ink" style="text-shadow:0 0 3px #F3F5F2,0 0 3px #F3F5F2,0 0 6px #F3F5F2">${escapeHtml(name)}</span>`;
+}
+
+/** Places a name tries, in pixels from its spot: there, then just above or below, then to the sides. */
+const CITY_OFFSETS: [number, number][] = [[0, 0], [0, -30], [0, 30], [0, -60], [0, 60], [-80, 0], [80, 0], [-80, -30], [80, -30], [-80, 30], [80, 30], [0, -90], [0, 90]];
+const AREA_OFFSETS: [number, number][] = [[0, 0], [0, -26], [0, 26], [-56, 0], [56, 0]];
+
+/** Web Mercator pixel position at a zoom level (Google's own projection). */
+function worldPx(lat: number, lng: number, zoom: number) {
+  const scale = 256 * 2 ** zoom;
+  const s = Math.sin((lat * Math.PI) / 180);
+  return { x: ((lng + 180) / 360) * scale, y: (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * scale };
+}
+
+/**
+ * The opening view: centred where places are densest, and zoomed in just enough
+ * that most pins in view show their own price instead of a group.
+ */
+function openingView(points: { lat: number; lng: number }[], width: number, height: number) {
+  if (points.length === 0) return null;
+  // Densest spot: the place with the most neighbours within about a kilometre.
+  let best = points[0];
+  let bestN = -1;
+  for (const p of points) {
+    const n = points.filter(q => Math.abs(q.lat - p.lat) < 0.009 && Math.abs(q.lng - p.lng) < 0.011).length;
+    if (n > bestN) { bestN = n; best = p; }
+  }
+  const near = points.filter(q => Math.abs(q.lat - best.lat) < 0.009 && Math.abs(q.lng - best.lng) < 0.011);
+  const center = { lat: near.reduce((t, q) => t + q.lat, 0) / near.length, lng: near.reduce((t, q) => t + q.lng, 0) / near.length };
+  for (let zoom = 12; zoom <= 16; zoom++) {
+    const c = worldPx(center.lat, center.lng, zoom);
+    const inView = points
+      .map(p => worldPx(p.lat, p.lng, zoom))
+      .map(p => ({ x: p.x - c.x, y: p.y - c.y }))
+      .filter(p => Math.abs(p.x) < width / 2 - 30 && Math.abs(p.y) < height / 2 - 24);
+    if (inView.length < 3) return { center, zoom: Math.max(12, zoom - 1) };
+    const used = new Set<number>();
+    let singles = 0;
+    inView.forEach((p, i) => {
+      if (used.has(i)) return;
+      used.add(i);
+      let size = 1;
+      inView.forEach((q, j) => {
+        if (!used.has(j) && Math.abs(p.x - q.x) < OVERLAP_X_PX && Math.abs(p.y - q.y) < OVERLAP_Y_PX) { used.add(j); size++; }
+      });
+      if (size === 1) singles++;
+    });
+    if (singles / inView.length >= 0.6) return { center, zoom };
+  }
+  return { center, zoom: 15 };
 }
 
 /** Listings in the most common city, so one far-away geocode can't zoom the map out to the world. */
@@ -131,19 +186,14 @@ function createPriceOverlay(
 
 type PriceOverlay = ReturnType<typeof createPriceOverlay>;
 
-/** Pins are grouped only when their pills would overlap (a group bubble is about 100px wide, one pill tall). */
-const OVERLAP_X_PX = 100;
+/** Pins are grouped only when their pills would overlap (a group pill, "12 places", is about 100px wide). */
+const OVERLAP_X_PX = 110;
 const OVERLAP_Y_PX = 38;
 /** From this zoom level on, every pin is shown individually. */
 const CLUSTER_MAX_ZOOM = 16;
 
-function clusterHtml(count: number, range: string, label: string) {
-  const text = range ? `${count} · ${range}` : String(count);
+function clusterHtml(text: string, label: string) {
   return `<button type="button" dir="ltr" aria-label="${escapeHtml(label)}" class="price-marker relative after:absolute after:-inset-x-1 after:-inset-y-1.5 after:content-[''] flex min-h-[34px] items-center justify-center rounded-full border border-line bg-soft px-3 text-[15px] font-bold tabular-nums text-ink shadow-pin">${escapeHtml(text)}</button>`;
-}
-
-function compactNumber(n: number, lang: string) {
-  return new Intl.NumberFormat(intlLocale(lang), { notation: 'compact', maximumFractionDigits: 0 }).format(n);
 }
 
 const MapVisualizer: React.FC<MapVisualizerProps> = ({
@@ -160,6 +210,8 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
   const markersRef = useRef<Record<string, PriceOverlay>>({});
   const clustersRef = useRef<PriceOverlay[]>([]);
   const areaLabelsRef = useRef<PriceOverlay[]>([]);
+  const cityLabelsRef = useRef<PriceOverlay[]>([]);
+  const metroRef = useRef(false);
   const projectionHelperRef = useRef<google.maps.OverlayView | null>(null);
   const selectedIdRef = useRef(selectedSubletId);
   selectedIdRef.current = selectedSubletId;
@@ -215,15 +267,8 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
       const bounds = new google.maps.LatLngBounds();
       group.forEach(m => bounds.extend(m._pos));
       const center = bounds.getCenter();
-      const prices = group.map(m => m._price).filter((p): p is number => p !== null);
-      const symbol = getCurrencySymbol(currencyRef.current);
-      const lo = prices.length ? Math.min(...prices) : 0;
-      const hi = prices.length ? Math.max(...prices) : 0;
-      // "3 · ₪6K+": the cheapest in the group, short enough that bubbles don't overlap each other.
-      const range = !prices.length ? ''
-        : compactNumber(lo, language) === compactNumber(hi, language) ? `${symbol}${compactNumber(lo, language)}`
-        : `${symbol}${compactNumber(lo, language)}+`;
-      const html = clusterHtml(group.length, range, copy.clusterLabel(group.length));
+      // "12 places": a group says how many it holds, never a price.
+      const html = clusterHtml(seaPagesCopy(language).placesCount(group.length), copy.clusterLabel(group.length));
       clustersRef.current.push(createPriceOverlay(center, html, map, () => {
         // Always make progress: a big group's bounds can already match the view.
         map.panTo(center);
@@ -232,25 +277,49 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
     });
   };
 
-  // Area names are never covered: a name is drawn only where it is clear of every
-  // pin and of the other names. The rest appear as the visitor zooms in.
+  // Names are never covered: town and area names are drawn only where they are clear
+  // of every pin and of the other names, nudged to a nearby free spot if needed.
   const placeLabelsRef = useRef<() => void>(() => {});
   placeLabelsRef.current = () => {
-    const zoom = mapRef.current?.getZoom() ?? 0;
+    const map = mapRef.current;
+    const box = mapContainerRef.current?.getBoundingClientRect();
+    if (!map || !box) return;
+    const zoom = map.getZoom() ?? 0;
+    const center = map.getCenter();
+    const inMetro = !!center && center.lat() > METRO_BOUNDS.south && center.lat() < METRO_BOUNDS.north
+      && center.lng() > METRO_BOUNDS.west && center.lng() < METRO_BOUNDS.east;
+    if (inMetro !== metroRef.current) {
+      metroRef.current = inMetro;
+      map.setOptions({ styles: inMetro ? METRO_STYLES : MAP_STYLES });
+    }
     const taken = [...Object.values(markersRef.current).filter(m => m._visible), ...clustersRef.current]
       .map(m => m._div?.getBoundingClientRect())
-      .filter((r): r is DOMRect => !!r && r.width > 0);
+      .filter((r): r is DOMRect => !!r && r.width > 0)
+      .map(r => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom }));
     const pad = 4;
-    areaLabelsRef.current.forEach(l => {
+    const place = (l: PriceOverlay, show: boolean, offsets: [number, number][]) => {
       const d = l._div;
       if (!d) return;
-      if (zoom < 12 || zoom > 16) { d.style.visibility = 'hidden'; return; }
+      d.style.transform = 'translate(-50%,-50%)';
+      if (!show) { d.style.visibility = 'hidden'; return; }
       d.style.display = '';
       const r = d.getBoundingClientRect();
-      const clash = taken.some(p => p.right + pad > r.left && p.left - pad < r.right && p.bottom + pad > r.top && p.top - pad < r.bottom);
-      d.style.visibility = clash ? 'hidden' : 'visible';
-      if (!clash) taken.push(r);
-    });
+      for (const [dx, dy] of offsets) {
+        const q = { left: r.left + dx, right: r.right + dx, top: r.top + dy, bottom: r.bottom + dy };
+        const inside = q.left > box.left + 8 && q.right < box.right - 8 && q.top > box.top + 8 && q.bottom < box.bottom - 8;
+        const clash = taken.some(p => p.right + pad > q.left && p.left - pad < q.right && p.bottom + pad > q.top && p.top - pad < q.bottom);
+        if (inside && !clash) {
+          d.style.transform = `translate(-50%,-50%) translate(${dx}px,${dy}px)`;
+          d.style.visibility = 'visible';
+          taken.push(q);
+          return;
+        }
+      }
+      d.style.visibility = 'hidden';
+    };
+    // Town names first, so they win a spot over area names.
+    cityLabelsRef.current.forEach(l => place(l, inMetro && zoom >= 10 && zoom <= 15, CITY_OFFSETS));
+    areaLabelsRef.current.forEach(l => place(l, zoom >= 12 && zoom <= 16, AREA_OFFSETS));
   };
   const schedulePlaceLabels = () => requestAnimationFrame(() => requestAnimationFrame(() => placeLabelsRef.current()));
 
@@ -289,8 +358,9 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
       areaLabelsRef.current = MAP_AREA_LABELS.map(a =>
         createPriceOverlay(new google.maps.LatLng(a.lat, a.lng), areaLabelHtml(language === 'he' ? a.he : a.en), map, null, 'floatPane'),
       );
-      // Hidden until placed (after the first idle), so names never flash over pins.
-      areaLabelsRef.current.forEach(l => { if (l._div) l._div.style.visibility = 'hidden'; });
+      cityLabelsRef.current = MAP_CITY_LABELS.map(a =>
+        createPriceOverlay(new google.maps.LatLng(a.lat, a.lng), cityLabelHtml(language === 'he' ? a.he : a.en), map, null, 'floatPane'),
+      );
 
       if (!cancelled) {
         setIsMapReady(true);
@@ -306,6 +376,8 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
       clustersRef.current = [];
       areaLabelsRef.current.forEach(l => l.setMap(null));
       areaLabelsRef.current = [];
+      cityLabelsRef.current.forEach(l => l.setMap(null));
+      cityLabelsRef.current = [];
       projectionHelperRef.current?.setMap(null);
       projectionHelperRef.current = null;
       userOverlayRef.current?.setMap(null);
@@ -361,10 +433,11 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
         initialFitDoneRef.current = true;
       } else {
         const valid = primaryCluster(sublets);
-        if (valid.length > 0) {
-          const bounds = new google.maps.LatLngBounds();
-          valid.forEach(s => bounds.extend({ lat: s.lat, lng: s.lng }));
-          mapRef.current.fitBounds(bounds, 50);
+        const box = mapContainerRef.current?.getBoundingClientRect();
+        const view = box ? openingView(valid, box.width, box.height) : null;
+        if (view) {
+          mapRef.current.setCenter(view.center);
+          mapRef.current.setZoom(view.zoom);
           // Only done once listings have actually arrived — the first run happens with an empty list.
           initialFitDoneRef.current = true;
         }
@@ -381,6 +454,11 @@ const MapVisualizer: React.FC<MapVisualizerProps> = ({
       const a = MAP_AREA_LABELS[i];
       l.setHtml(areaLabelHtml(language === 'he' ? a.he : a.en));
     });
+    cityLabelsRef.current.forEach((l, i) => {
+      const a = MAP_CITY_LABELS[i];
+      l.setHtml(cityLabelHtml(language === 'he' ? a.he : a.en));
+    });
+    schedulePlaceLabels();
   }, [language, isMapReady]);
 
   // Pan to selected sublet

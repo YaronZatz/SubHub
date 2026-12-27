@@ -1,6 +1,6 @@
 /**
  * The fields an owner may set on a listing they post or edit
- * (components/PostListingModal.tsx, components/EditListingModal.tsx). The API
+ * (components/post/PostPage.tsx, components/EditListingModal.tsx). The API
  * routes take only these from the request body; ownerId, status, dates, photos and
  * every pipeline field are set by the server. All of them are public for owned
  * listings (lib/listingFields.ts), which a test checks.

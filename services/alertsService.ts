@@ -1,4 +1,4 @@
-import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { deleteDoc, doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 
 // Early list for instant alerts. One document per user and search, in the
@@ -40,6 +40,12 @@ export const alertsService = {
       createdAt: serverTimestamp(),
     });
     try { window.localStorage.setItem(JOINED_KEY, '1'); } catch { /* storage unavailable */ }
+  },
+
+  /** Takes one request off the list again (the rules let people delete their own). */
+  async removeRequest(userId: string, criteria: AlertCriteria): Promise<void> {
+    if (!db) throw new Error('Firestore is not configured');
+    await deleteDoc(doc(db, COLLECTION, requestId(userId, criteria)));
   },
 
   /** True once this browser has joined the early list, so the feed offer can step back. */

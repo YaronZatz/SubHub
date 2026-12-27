@@ -1,23 +1,31 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
+import React, { useEffect, useState } from 'react';
 import WebNavbar from '@/components/web/WebNavbar';
+import SiteFooter from '@/components/shared/SiteFooter';
 import AuthGuard from '@/components/shared/AuthGuard';
-import ListingCarousel from '@/components/ListingCarousel';
+import PlaceCard from '@/components/ui/PlaceCard';
+import ProblemView, { lifeguardPhoto } from '@/components/shared/ProblemView';
+import { Button, ButtonLink } from '@/components/ui/Button';
+import { LoadingBlock } from '@/components/ui/Spinner';
+import Link from 'next/link';
 import { useSaved } from '@/contexts/SavedContext';
-import { persistenceService } from '@/services/persistenceService';
 import { useCurrency } from '@/contexts/CurrencyContext';
-import { formatPrice, formatDate } from '@/utils/formatters';
-import { HeartIcon } from '@/components/Icons';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { translations } from '@/translations';
-import { accountCopy } from '@/lib/accountCopy';
-import { listingTitle } from '@/lib/locationUtils';
+import { persistenceService } from '@/services/persistenceService';
+import { useMountedNow } from '@/hooks/useNow';
 import { normalizeCurrencyCode } from '@/utils/formatters';
-import { Sublet, CurrencyCode, ListingStatus } from '@/types';
+import { isDirectImageUrl, enhanceImageUrl } from '@/utils/imageUtils';
+import { cardDates, mayBeTaken } from '@/lib/placeLines';
+import { listingName } from '@/lib/listingName';
+import { FEATURED_LISTING_IDS } from '@/lib/featuredHomes';
+import { seaCopy } from '@/lib/seaCopy';
+import { seaPagesCopy } from '@/lib/seaPagesCopy';
+import { stage5Copy } from '@/lib/stage5Copy';
+import { ListingStatus, type Sublet } from '@/types';
 
-// ─── Schema normalizer ────────────────────────────────────────────────────────
+// Saved (design/pictures 14 and 05): the places someone liked, with Remove under
+// each, a gentle flag on old or taken ones, and an empty state with a home photo.
 
 /**
  * Normalise a Sublet coming from the listings collection before rendering on
@@ -68,228 +76,131 @@ function normalizeSavedListing(raw: Sublet): Sublet | null {
   };
 }
 
-// ─── Empty State ──────────────────────────────────────────────────────────────
+// ─── Page ─────────────────────────────────────────────────────────────────────
 
-function EmptyState() {
+function SavedContent() {
   const { language } = useLanguage();
-  const t = translations[language];
-  return (
-    <div className="bg-white rounded-2xl border border-line py-20 flex flex-col items-center text-center px-4">
-      <div className="w-16 h-16 rounded-full bg-red-50 flex items-center justify-center mb-5">
-        <svg className="w-8 h-8 text-red-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
-        </svg>
-      </div>
-      <h2 className="text-lg font-bold text-ink mb-2">{t.shortlistEmpty}</h2>
-      <p className="text-sm text-muted max-w-xs mb-8">{t.shortlistEmptyDesc}</p>
-      <Link
-        href="/map"
-        className="inline-flex items-center gap-2 px-6 py-3 bg-brand-600 text-white font-bold rounded-xl hover:bg-brand-600/90 transition-colors shadow-sm"
-      >
-        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-          <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-        </svg>
-        {t.browseMap}
-      </Link>
-    </div>
-  );
-}
-
-// ─── Listing Card ─────────────────────────────────────────────────────────────
-
-function SavedCard({ sublet, onUnsave }: { sublet: Sublet; onUnsave: () => void }) {
   const { currency } = useCurrency();
-  const { language } = useLanguage();
-  const t = translations[language];
-  const ac = accountCopy(language).saved;
+  const c = stage5Copy(language);
+  const sc = seaCopy(language);
+  const pp = seaPagesCopy(language);
+  const now = useMountedNow();
+  const { savedIds, toggle, isLoading: savedLoading } = useSaved();
+  const [items, setItems] = useState<Sublet[] | null>(null);
+  const [gone, setGone] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [emptyPhoto, setEmptyPhoto] = useState<{ src: string; alt: string } | 'none' | null>(null);
 
-  const isUnavailable = [
-    ListingStatus.FILLED,
-    ListingStatus.DELETED,
-    ListingStatus.TAKEN,
-    ListingStatus.EXPIRED,
-  ].includes(sublet.status);
+  useEffect(() => {
+    if (savedLoading) return;
+    if (savedIds.size === 0) { setItems([]); setGone(0); return; }
+    let live = true;
+    setFailed(false);
+    Promise.all([...savedIds].map(id => persistenceService.fetchListingById(id)))
+      .then(rows => {
+        if (!live) return;
+        // A read error is a problem on our side; "missing" means the place is gone.
+        if (rows.some(r => r.ok === false && r.reason !== 'missing')) { setFailed(true); return; }
+        const found = rows.map(r => (r.ok ? normalizeSavedListing(r.listing) : null)).filter((s): s is Sublet => !!s);
+        setItems(found);
+        setGone(rows.length - found.length);
+      })
+      .catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [savedIds, savedLoading, attempt]);
 
-  const title = listingTitle(sublet, language, t.unknownLocation);
-  const dateRange = (() => {
-    const s = typeof sublet.startDate === 'string' && sublet.startDate ? formatDate(sublet.startDate) : '';
-    const e = typeof sublet.endDate === 'string' && sublet.endDate ? formatDate(sublet.endDate) : '';
-    if (s && e) return `${s} – ${e}`;
-    if (s) return t.fromDate ? t.fromDate.replace('{date}', s) : s;
-    if (sublet.immediateAvailability) return t.availableNow ?? '';
-    return '';
-  })();
+  // The empty state shows a real home: the first hand-picked one on the home page.
+  useEffect(() => {
+    if (items === null || items.length > 0 || emptyPhoto) return;
+    const id = FEATURED_LISTING_IDS[0];
+    if (!id) { setEmptyPhoto('none'); return; }
+    persistenceService.fetchListingById(id).then(r => {
+      const img = r.ok ? r.listing.images?.find(isDirectImageUrl) : undefined;
+      setEmptyPhoto(r.ok && img ? { src: enhanceImageUrl(img), alt: listingName(r.listing, language) } : 'none');
+    }).catch(() => setEmptyPhoto('none'));
+  }, [items, emptyPhoto, language]);
 
-  if (isUnavailable) {
+  if (failed) {
     return (
-      <div className="bg-white rounded-2xl border border-line overflow-hidden shadow-sm opacity-60">
-        <div className="relative aspect-[4/3] bg-brand-50 flex items-center justify-center">
-          <span className="text-muted text-xs font-semibold">{t.unavailable}</span>
-          <button
-            onClick={(e) => { e.preventDefault(); onUnsave(); }}
-            className="absolute top-3 end-3 z-10 p-2 rounded-full bg-white/80 backdrop-blur-sm shadow-sm hover:bg-white transition-colors"
-            title={ac.removeFromSaved}
-            aria-label={ac.removeFromSaved}
-          >
-            <HeartIcon className="w-4 h-4 fill-red-500 text-red-500" />
-          </button>
-        </div>
-        <div className="p-4 flex items-center justify-between">
-          <p className="text-sm text-muted font-medium">{t.noLongerAvailable}</p>
-          <button
-            onClick={onUnsave}
-            className="p-2 rounded-full hover:bg-brand-50 transition-colors"
-            title={ac.removeFromSaved}
-            aria-label={ac.removeFromSaved}
-          >
-            <HeartIcon className="w-4 h-4 fill-red-500 text-red-500" />
-          </button>
+      <ProblemView title={sc.loadErrorTitle} body={<p className="m-0">{sc.loadErrorBody}</p>}>
+        <Button onClick={() => setAttempt(n => n + 1)}>{sc.tryAgain}</Button>
+        <ButtonLink href="/" variant="outlined" size="lg">{sc.goHome}</ButtonLink>
+      </ProblemView>
+    );
+  }
+
+  if (items === null) {
+    return (
+      <div className="mx-auto max-w-[1280px] px-[clamp(20px,4vw,56px)] py-[clamp(36px,5vw,64px)]" aria-hidden="true">
+        <LoadingBlock className="mb-8 h-14 w-[min(420px,80%)]" />
+        <div className="grid gap-7 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]">
+          {[0, 1, 2].map(i => <LoadingBlock key={i} className="h-[300px]" />)}
         </div>
       </div>
     );
   }
 
+  if (items.length === 0) {
+    return (
+      <ProblemView
+        title={c.emptyTitle}
+        body={<p className="m-0">{c.emptyBody}</p>}
+        photo={emptyPhoto === 'none'
+          ? lifeguardPhoto(pp.photoLifeguard, pp.photoBy('Guy Tsror'))
+          : emptyPhoto ? { src: emptyPhoto.src, alt: emptyPhoto.alt, external: true } : null}
+      >
+        <ButtonLink href="/map">{c.lookAround}</ButtonLink>
+      </ProblemView>
+    );
+  }
+
   return (
-    <div className="bg-white rounded-2xl border border-line overflow-hidden shadow-sm hover:shadow-md transition-shadow group">
-      {/* Image */}
-      <div className="relative aspect-[4/3] bg-brand-50">
-        <ListingCarousel
-          id={sublet.id}
-          images={sublet.images}
-          sourceUrl={sublet.sourceUrl}
-          photoCount={sublet.photoCount}
-          aspectRatio="aspect-[4/3]"
-        />
-        {/* Unsave button */}
-        <button
-          onClick={(e) => { e.preventDefault(); onUnsave(); }}
-          className="absolute top-3 end-3 z-10 p-2 rounded-full bg-white/80 backdrop-blur-sm shadow-sm hover:bg-white transition-colors"
-          title={ac.removeFromSaved}
-          aria-label={ac.removeFromSaved}
-        >
-          <HeartIcon className="w-4 h-4 fill-red-500 text-red-500" />
-        </button>
+    <div className="mx-auto max-w-[1280px] px-[clamp(20px,4vw,56px)] pb-[clamp(44px,6vw,80px)] pt-[clamp(36px,5vw,64px)]">
+      <div className="mb-8 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+        <h1 className="m-0 font-display text-[clamp(40px,5vw,64px)] leading-[1.04]">{c.savedTitle}</h1>
+        <Link href="/alerts" className="py-2.5 text-[17px] font-semibold text-ink underline underline-offset-4 hover:text-action">{c.alertsForMore}</Link>
       </div>
-
-      {/* Body */}
-      <Link href={`/listing/${sublet.id}`} className="block p-4">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <p className="font-bold text-ink truncate">{title}</p>
-            {dateRange && (
-              <p className="text-xs text-muted mt-0.5">{dateRange}</p>
-            )}
-          </div>
-          {sublet.price > 0 && (
-            <p className="shrink-0 text-sm font-bold text-ink">
-              {formatPrice(sublet.price, currency as CurrencyCode, language, sublet.currency)}
-              <span className="ms-0.5 text-xs font-normal text-muted">{ac.perMonth}</span>
-            </p>
-          )}
-        </div>
-        {sublet.type && (
-          <span className="inline-block mt-2 text-xs font-semibold px-2 py-0.5 rounded-full bg-brand-50 text-muted">
-            {t.subletTypes[sublet.type]}
-          </span>
-        )}
-      </Link>
-    </div>
-  );
-}
-
-// ─── Page Content ─────────────────────────────────────────────────────────────
-
-function SavedContent() {
-  const { savedIds, toggle, isLoading: savedLoading } = useSaved();
-  const { language } = useLanguage();
-  const t = translations[language];
-  const [savedListings, setSavedListings] = useState<Sublet[]>([]);
-  const [listingsLoading, setListingsLoading] = useState(false);
-
-  // Fetch each saved listing by its specific ID whenever savedIds changes.
-  useEffect(() => {
-    if (savedLoading) return; // wait until saved IDs are known
-    if (savedIds.size === 0) {
-      setSavedListings([]);
-      setListingsLoading(false);
-      return;
-    }
-    setListingsLoading(true);
-    Promise.all(Array.from(savedIds).map((id) => persistenceService.fetchListingById(id)))
-      .then((results) => {
-        const listings = results
-          .filter((r): r is { ok: true; listing: Sublet } => r.ok)
-          .map((r) => normalizeSavedListing(r.listing))
-          .filter((l): l is Sublet => l !== null);
-        setSavedListings(listings);
-        setListingsLoading(false);
-      })
-      .catch(() => setListingsLoading(false));
-  }, [savedIds, savedLoading]);
-
-  const isLoading = savedLoading || listingsLoading;
-
-  return (
-    <div className="min-h-screen bg-white">
-      <WebNavbar />
-
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 pb-24 md:pb-10">
-
-        {/* Header */}
-        <div className="mb-8 flex items-center justify-between">
-          <div>
-            <h1 className="font-display text-2xl font-extrabold text-ink tracking-tight">{t.savedListings}</h1>
-            <p className="text-muted text-sm mt-1">{t.shortlistSubtitle}</p>
-          </div>
-          {!isLoading && savedIds.size > 0 && (
-            <span className="text-sm font-semibold text-muted">
-              {accountCopy(language).saved.savedCount(savedIds.size)}
-            </span>
-          )}
-        </div>
-
-        {/* Loading skeleton */}
-        {isLoading && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="bg-white rounded-2xl border border-line overflow-hidden animate-pulse">
-                <div className="aspect-[4/3] bg-brand-50" />
-                <div className="p-4 space-y-2">
-                  <div className="h-4 bg-brand-50 rounded w-3/4" />
-                  <div className="h-3 bg-brand-50 rounded w-1/2" />
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Empty state */}
-        {!isLoading && savedListings.length === 0 && <EmptyState />}
-
-        {/* Saved listings grid */}
-        {!isLoading && savedListings.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {savedListings.map((sublet) => (
-              <SavedCard
-                key={sublet.id}
-                sublet={sublet}
-                onUnsave={() => toggle(sublet.id)}
+      <ul className="m-0 grid list-none gap-x-7 gap-y-10 p-0 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]">
+        {items.map(s => {
+          const taken = s.status === ListingStatus.TAKEN || s.status === ListingStatus.FILLED;
+          const old = !taken && mayBeTaken(s, language, now);
+          return (
+            <li key={s.id} className="min-w-0">
+              <PlaceCard
+                sublet={s}
+                language={language}
+                currency={currency}
+                now={now}
+                photoClass="h-[230px]"
+                lastLine={old || taken ? cardDates(s, language) : undefined}
+                note={taken ? c.isTaken : old ? c.mayBeTaken : undefined}
               />
-            ))}
-          </div>
-        )}
-      </div>
+              <button
+                type="button"
+                onClick={() => toggle(s.id)}
+                aria-label={c.removeLabel(listingName(s, language))}
+                className="mt-1 min-h-11 text-base font-semibold text-ink underline underline-offset-4 hover:text-action"
+              >
+                {c.remove}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {gone > 0 && <p className="mt-10 text-[17px] text-mute">{c.gone(gone)}</p>}
     </div>
   );
 }
-
-// ─── Export ───────────────────────────────────────────────────────────────────
 
 export default function SavedPage() {
   return (
-    <AuthGuard>
-      <SavedContent />
+    <AuthGuard reason="save">
+      <div className="flex min-h-screen flex-col bg-bg text-ink">
+        <WebNavbar showLocale={false} showMobileTabBar={false} />
+        <main className="flex-1"><SavedContent /></main>
+        <SiteFooter />
+      </div>
     </AuthGuard>
   );
 }
